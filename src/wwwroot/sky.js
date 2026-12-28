@@ -7,8 +7,8 @@ const sky = (() => {
     [-14, '#070b1f #131a40 #26315f #3a4a7c', '#1f2a54 #161e42 #0f1632', '#22305f #0a1028', '#070b1c', '#ffd2a0', '#141c40'],
     [-5, '#161d49 #413e7c #84578a #c47f86', '#51457a #353468 #222650', '#7a5a86 #161d45', '#0f1536', '#ffc58e', '#1a2048'],
     [1, '#2a3b74 #8d6fa3 #f0a48c #f7cfa0', '#8c6c98 #5f5387 #3e4176', '#e09a8c #2b3566', '#1d2550', '#ffe6bd', '#1c2545'],
-    [10, '#2a5190 #5f86bb #cfb9b6 #f6dab4', '#7b8bb0 #536a9a #385082', '#cdb9b2 #2d4f88', '#1b3462', '#fff0cc', '#1b2e59'],
-    [24, '#1f5ca8 #3f82c4 #8fc0e4 #d3e6f0', '#6d9dbb #437a9a #2b5c7d', '#93c4de #27639e', '#163d5c', '#fff8e2', '#163862'],
+    [10, '#2a5190 #5279b0 #cfb9b6 #f6dab4', '#7b8bb0 #536a9a #385082', '#cdb9b2 #2d4f88', '#1b3462', '#fff0cc', '#1b2e59'],
+    [24, '#1f5ca8 #3676b8 #8fc0e4 #d3e6f0', '#6d9dbb #437a9a #2b5c7d', '#93c4de #27639e', '#163d5c', '#fff8e2', '#163862'],
   ].map(([at, ...sets]) => [at, sets.join(' ').split(' ').map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)))]);
   const names = ['s0', 's1', 's2', 's3', 'h0', 'h1', 'h2', 'l0', 'l1', 'ground', 'sun', 'glass'];
   const rad = Math.PI / 180, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
