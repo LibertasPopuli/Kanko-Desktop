@@ -703,7 +703,7 @@ function receive(m) {
   else if (m.type === 'clipCopied') clipCopied(m);
   else if (m.type === 'convPages' || m.type === 'convThumb' || m.type === 'convUnlock') toolMessage(m);
   else if (m.type === 'tools') { app.guide = null; open('convert'); openTools(true); }
-  else if (m.type === 'convert') { app.convert = m; if (tools.open) toolSync(); if (['convert', 'home', 'apps'].includes(app.page)) draw(); }
+  else if (m.type === 'convert') { if (tools.open && app.convert.busy && !m.busy) setTimeout(() => document.querySelector('.clips.done')?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 60); app.convert = m; if (tools.open) toolSync(); if (['convert', 'home', 'apps'].includes(app.page)) draw(); }
   else if (m.type === 'send') { app.send = m; m.at = Date.now(); if (['send', 'home', 'apps'].includes(app.page)) draw(); }
   else if (m.type === 'extras') { app.extras = m; draw(); }
   else if (m.type === 'update') { app.update = m; banner(); if (app.page === 'settings') draw(); }
