@@ -4,7 +4,7 @@ Bilgisayarın donanımını izleyen, dosya dönüştüren, telefonla dosya alıp
 
 ## Kurulum
 
-[Son sürüm](https://github.com/LibertasPopuli/Kanko-PC-Hardware/releases/latest) sayfasından `KankoPCHardware-win-Setup.exe` dosyasını indirip çalıştır. Yeni sürüm çıkınca uygulama haber verir.
+[Son sürüm](https://github.com/LibertasPopuli/Kanko-Desktop/releases/latest) sayfasından `KankoPCHardware-win-Setup.exe` dosyasını indirip çalıştır. Yeni sürüm çıkınca uygulama haber verir.
 
 Uygulama imzalı olmadığı için Windows "bilinmeyen yayıncı" uyarısı gösterebilir.
 

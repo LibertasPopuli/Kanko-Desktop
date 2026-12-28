@@ -59,7 +59,7 @@ jobs:
           foreach ($s in 'Adada görünenler','Görünenler','Boş alan','Miktar') { if ($text -notmatch $s) { throw "Uygulamalar ya da ayarlarda yok: $s" } }
           $pano = Get-Content test/window.png.pano.txt -Raw -Encoding utf8
           $pano
-          foreach ($s in 'text:Sayın müvekkil, duruşma günü 14 Ocak saat 10.30:True','link:github.com/LibertasPopuli/Kanko-PC-Hardware:False','image:Resim 320×200:False','PANO GERI: Sayın müvekkil, / duruşma') { if (-not $pano.Contains($s)) { throw "Pano kaydı yok: $s" } }
+          foreach ($s in 'text:Sayın müvekkil, duruşma günü 14 Ocak saat 10.30:True','link:github.com/LibertasPopuli/Kanko-Desktop:False','image:Resim 320×200:False','PANO GERI: Sayın müvekkil, / duruşma') { if (-not $pano.Contains($s)) { throw "Pano kaydı yok: $s" } }
           if ($pano -match 'GIZLI') { throw 'Gizli işaretli kopya kaydedildi' }
           $fare = Get-Content test/window.png.fare.txt -Raw -Encoding utf8
           $fare
@@ -137,3 +137,13 @@ jobs:
         run: |
           vpk upload github --repoUrl https://github.com/${{ github.repository }} --token $env:GH_TOKEN --publish --releaseName "Kanko Desktop ${{ steps.v.outputs.version }}" --tag v${{ steps.v.outputs.version }} --targetCommitish $env:GITHUB_SHA
           if ($LASTEXITCODE -ne 0) { throw 'Yayınlama başarısız' }
+
+  update-address:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet run --project tests/UpdateCheck -- https://github.com/LibertasPopuli/Kanko-PC-Hardware https://github.com/LibertasPopuli/Kanko-Desktop

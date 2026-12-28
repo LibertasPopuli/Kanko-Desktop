@@ -8,7 +8,7 @@ record UpdateState(string Type, string State, string? Version = null, int Progre
 /// <summary>GitHub sürümlerini denetler. İndirme ve kurulum yalnızca kullanıcı düğmeye basınca başlar.</summary>
 sealed class Updater(Action<UpdateState> report, Action beforeRestart)
 {
-    public const string Repo = "https://github.com/LibertasPopuli/Kanko-PC-Hardware";
+    public const string Repo = "https://github.com/LibertasPopuli/Kanko-Desktop";
     readonly UpdateManager _manager = new(new GithubSource(Repo, null, false));
     readonly SemaphoreSlim _busy = new(1, 1);
     UpdateInfo? _available;

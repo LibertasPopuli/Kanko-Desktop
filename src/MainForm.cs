@@ -535,7 +535,7 @@ sealed class MainForm : Form
         async Task Put(DataObject d) { Clipboard.SetDataObject(d, true, 10, 100); await Task.Delay(700); }
         Set("clip", true);
         await Put(new DataObject(DataFormats.UnicodeText, "Sayın müvekkil,\r\nduruşma günü 14 Ocak saat 10.30"));
-        await Put(new DataObject(DataFormats.UnicodeText, "https://github.com/LibertasPopuli/Kanko-PC-Hardware"));
+        await Put(new DataObject(DataFormats.UnicodeText, "https://github.com/LibertasPopuli/Kanko-Desktop"));
         var hidden = new DataObject(DataFormats.UnicodeText, "GIZLI-PAROLA");
         hidden.SetData("ExcludeClipboardContentFromMonitorProcessing", new MemoryStream([0, 0, 0, 0]));
         await Put(hidden);
