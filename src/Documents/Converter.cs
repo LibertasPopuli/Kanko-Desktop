@@ -80,24 +80,14 @@ sealed class Converter(Func<string, Task<byte[]>> printPdf)
         {
             Directory.CreateDirectory(folder);
             string output;
-            if (files.Count == 1) Put(output = Free(folder, name, files[0].Ext), files[0].Data);
+            if (files.Count == 1) Put(output = Folders.Free(folder, name, files[0].Ext), files[0].Data);
             else
             {
-                Directory.CreateDirectory(output = Free(folder, name + " (sayfalar)", ""));
+                Directory.CreateDirectory(output = Folders.Free(folder, name + " (sayfalar)", ""));
                 foreach (var f in files) Put(Path.Combine(output, name + f.Suffix + f.Ext), f.Data);
             }
             return new Result(source, output, notes.Count > 0 ? string.Join(" ", notes) : null, null);
         });
-    }
-
-    /// <summary>Var olan dosyanın üzerine yazılmaz: "ad (2).pdf".</summary>
-    static string Free(string folder, string name, string ext)
-    {
-        for (var i = 1; ; i++)
-        {
-            var path = Path.Combine(folder, name + (i == 1 ? "" : $" ({i})") + ext);
-            if (!File.Exists(path) && !Directory.Exists(path)) return path;
-        }
     }
 
     // Yarım kalan yazma bozuk dosya bırakmasın.

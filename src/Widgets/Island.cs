@@ -1,10 +1,11 @@
 using Kanko.Clip;
 using Kanko.Documents;
+using Kanko.Transfer;
 
 namespace Kanko.Widgets;
 
 /// <summary>Adanın açıkken gösterilen bir sayfası.</summary>
-record PageView(string Id, string Name, List<Cell> Cells, bool Clips, bool Converts);
+record PageView(string Id, string Name, List<Cell> Cells, bool Clips, bool Converts, bool Sends);
 
 /// <summary>
 /// Ekranın üst ortasında duran, fare üzerine gelince büyüyen gösterge.
@@ -30,11 +31,12 @@ sealed class Island : Overlay
     public bool IsOpen => _open >= 1;
     public Point HitCenter(string id) { var a = Hits.Find(h => h.Id == id).Area; return PointToScreen(new Point((int)(a.X + a.Width / 2), (int)(a.Y + a.Height / 2))); }
 
-    public Island(Settings settings, ClipStore clips, ConvertDesk desk, Action pick, Action openMain, Action close) : base(openMain, close, "Ada")
+    public Island(Settings settings, ClipStore clips, ConvertDesk desk, TransferDesk send, Action<bool> pick, Action openMain, Action close) : base(openMain, close, "Ada")
     {
         _settings = settings;
         _clips = clips;
-        AcceptFiles(desk, () => { pick(); Hold(4000); });
+        void Pick(bool toPhone) { pick(toPhone); Hold(4000); }
+        AcceptFiles(desk, send, () => Pick(false), () => Pick(true));
         Location = Target.Bounds.Location; // doğru monitörün ölçeği alınsın
         _timer.Tick += (_, _) => Step();
     }
@@ -58,8 +60,8 @@ sealed class Island : Overlay
     protected override bool FilesOver()
     {
         if (_pages.Count == 0) return false;
-        if (_pages[Current].Converts) return true;
-        var page = _pages.FindIndex(p => p.Converts);
+        if (_pages[Current] is { Converts: true } or { Sends: true }) return true;
+        var page = _pages.FindIndex(p => p.Converts || p.Sends);
         ShowPage(page);
         return page >= 0;
     }
@@ -151,7 +153,12 @@ sealed class Island : Overlay
             width = Math.Max(width, S(440));
             height += S(ConvertHeight) + (height > 0 ? S(12) : S(4));
         }
-        else if (rows == 0 && !page.Clips) { width = S(300); height = TileHeight; }
+        if (page.Sends)
+        {
+            width = Math.Max(width, S(440));
+            height += S(SendHeight(false)) + (height > 0 ? S(12) : S(4));
+        }
+        if (rows == 0 && page is { Clips: false, Converts: false, Sends: false }) { width = S(300); height = TileHeight; }
         return new(Math.Max(width, TabsWidth(g)), height + TabsHeight + S(22));
     }
 
@@ -161,13 +168,14 @@ sealed class Island : Overlay
     {
         if (!Visible) return;
         using Font bold = Bold(14), plain = Plain(12.5f);
-        float gap = S(16), inner = S(5), smallHeight = S(32);
+        float gap = S(16), smallHeight = S(32);
+        float Inner(Cell c) => c.Short.Length > 0 ? S(5) : 0; // saatin önünde ad yok, boşluk da olmasın
         float need, t = Ease(_open), turn = Ease(_turn);
-        var page = _pages.Count > 0 ? _pages[Current] : new("", "", [], false, false);
+        var page = _pages.Count > 0 ? _pages[Current] : new("", "", [], false, false, false);
         SizeF big;
         using (var g = Canvas())
         {
-            need = _small.Sum(c => Measure(g, c.Short, plain) + c.Values.Sum(v => inner + Measure(g, v.Value!, bold))) + Math.Max(0, _small.Count - 1) * gap + S(36);
+            need = _small.Sum(c => Measure(g, c.Short, plain) + c.Values.Sum(v => Inner(c) + Measure(g, v.Value!, bold))) + Math.Max(0, _small.Count - 1) * gap + S(36);
             _smallWidth = Math.Max(_smallWidth, need);
             big = PageSize(g, page);
             if (turn < 1) big = new(_turnFrom.Width + (big.Width - _turnFrom.Width) * turn, _turnFrom.Height + (big.Height - _turnFrom.Height) * turn);
@@ -194,7 +202,7 @@ sealed class Island : Overlay
                     x += Measure(g, c.Short, plain);
                     foreach (var v in c.Values)
                     {
-                        x += inner;
+                        x += Inner(c);
                         Write(g, v.Value!, bold, Fade(LevelColor(v.Level), smallAlpha), x, (smallHeight - bold.Height) / 2);
                         x += Measure(g, v.Value!, bold);
                     }
@@ -208,8 +216,6 @@ sealed class Island : Overlay
             if (t < 1 || turn < 1) Hits.Clear(); // hareket ederken yanlış yere tıklanmasın
         });
     }
-
-    static Color Fade(Color c, float a) => Color.FromArgb((int)(c.A * Math.Clamp(a, 0, 1)), c);
 
     void DrawTabs(Graphics g, float width, float alpha)
     {
@@ -239,7 +245,7 @@ sealed class Island : Overlay
         using Font plain = Plain(12.5f), text = Plain(13.5f), value = Plain(21);
         using var plate = new SolidBrush(Fade(Color.FromArgb(24, 255, 255, 255), alpha));
         var top = S(12) + TabsHeight;
-        if (page.Cells.Count == 0 && page is { Clips: false, Converts: false }) { Write(g, "Bu sayfa boş. Uygulamalar, Ada bölümünden bir şeyler ekle.", plain, Fade(Soft, alpha), Pad, top + S(12)); return; }
+        if (page.Cells.Count == 0 && page is { Clips: false, Converts: false, Sends: false }) { Write(g, "Bu sayfa boş. Uygulamalar, Ada bölümünden bir şeyler ekle.", plain, Fade(Soft, alpha), Pad, top + S(12)); return; }
         var cols = Math.Clamp(page.Cells.Count, 1, Columns);
         // Pano ya da sekmeler sayfayı genişletince kutular alana yayılır.
         var tile = (width - 2 * Pad + Gap) / cols;
@@ -258,10 +264,14 @@ sealed class Island : Overlay
                 vx += Measure(g, v.Value!, f) + S(9);
             }
         }
-        if (page.Converts)
+        var bottom = PageSize(g, page).Height - S(14);
+        if (page.Sends)
         {
-            DrawConvert(g, new RectangleF(Pad, PageSize(g, page).Height - S(14 + ConvertHeight), width - 2 * Pad, S(ConvertHeight)), text, plain, alpha);
+            var box = S(SendHeight(false));
+            DrawSend(g, new RectangleF(Pad, bottom - box, width - 2 * Pad, box), text, plain, alpha, false);
+            bottom -= box + S(12);
         }
+        if (page.Converts) DrawConvert(g, new RectangleF(Pad, bottom - S(ConvertHeight), width - 2 * Pad, S(ConvertHeight)), text, plain, alpha);
         if (!page.Clips) return;
         var rows = (page.Cells.Count + cols - 1) / cols;
         top += rows * TileHeight + (rows > 0 ? S(8) : 0);

@@ -17,6 +17,7 @@ static class Program
     {
         // Yönetici izniyle açılan yardımcı süreç; arayüz ve güncelleme sistemiyle işi yoktur.
         if (args is ["--sensors", var pipe, var features]) return ExtraSensorsHelper.Run(pipe, features);
+        if (args is ["--firewall"]) return Transfer.Firewall.Run();
         if (args is ["--fps-test", var fpsFile]) return FpsTest(fpsFile);
 
         // Kurulum ve güncelleme olaylarını Velopack karşılar; her şeyden önce çalışmalı.
@@ -87,8 +88,52 @@ static class Program
         TestBatteries();
         TestClips();
         TestDocuments();
+        TestTransfer().GetAwaiter().GetResult();
+        TestShortcut();
         var q = Razer.Request(0x80);
         Check(q.Length == 91 && q[89] == (0x02 ^ 0x07 ^ 0x80), "Razer sağlama toplamı");
+    }
+
+    /// <summary>Sunucuyu yalnızca bu bilgisayara açıp telefon gibi davranır.</summary>
+    static async Task TestTransfer()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "kanko-qr-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Check(Transfer.TransferServer.SafeName("../a/b\\Şikâyet?.pdf") == "Şikâyet_.pdf" && Transfer.TransferServer.SafeName("con.txt") == "_con.txt" && Transfer.TransferServer.SafeName("x\u202Egpj.exe") == "xgpj.exe" && Transfer.TransferServer.SafeName("..") == "Dosya", "gelen dosya adı");
+            Directory.CreateDirectory(folder);
+            var source = Path.Combine(folder, "dilekçe ğüş.txt");
+            File.WriteAllText(source, "merhaba");
+            using var server = new Transfer.TransferServer(new("sınama", System.Net.IPAddress.Loopback, System.Net.IPAddress.Parse("255.0.0.0")), Path.Combine(AppContext.BaseDirectory, "wwwroot"), Path.Combine(folder, "gelen"));
+            server.Share([source]);
+            using var http = new HttpClient();
+            var old = server.Url;
+            server.Renew();
+            Check((await http.GetAsync(old)).StatusCode == System.Net.HttpStatusCode.Forbidden, "yenilenen eski kod geçmemeli");
+            var used = server.Url;
+            var page = await http.GetAsync(used);
+            Check(page.IsSuccessStatusCode && server.Url != used && server.Phones == 1, "telefon bağlanmalı, kullanılan kod değişmeli");
+            var root = page.RequestMessage!.RequestUri!;
+            using var list = System.Text.Json.JsonDocument.Parse(await http.GetStringAsync(new Uri(root, "list")));
+            Check(await http.GetStringAsync(new Uri(root, "f/" + list.RootElement.GetProperty("files")[0].GetProperty("id").GetString())) == "merhaba" && server.Sent(source), "telefona indirme");
+            for (var i = 0; i < 2; i++) await http.PostAsync(new Uri(root, "up?name=" + Uri.EscapeDataString("fotoğraf.jpg")), new ByteArrayContent([1, 2, 3]));
+            Check(string.Join("|", Directory.GetFiles(Path.Combine(folder, "gelen")).Select(Path.GetFileName).Order()) == "fotoğraf (2).jpg|fotoğraf.jpg", "telefondan gelen dosyalar");
+            Check((await http.GetAsync(new Uri(root, "a/../app.js"))).StatusCode != System.Net.HttpStatusCode.OK && (await http.GetAsync(new Uri(root, "f/yok"))).StatusCode == System.Net.HttpStatusCode.NotFound, "başka dosyaya ulaşılmamalı");
+        }
+        finally { Log.Try("Sınama klasörü", 0, () => { Directory.Delete(folder, true); return 0; }); }
+    }
+
+    static void TestShortcut()
+    {
+        var link = Path.Combine(Path.GetTempPath(), "Kanko sınama.lnk");
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+        dynamic made = shell.CreateShortcut(link);
+        made.TargetPath = Environment.ProcessPath; made.Arguments = "--x"; made.IconLocation = Environment.ProcessPath + ",0"; made.Save();
+        var icon = Path.Combine(AppContext.BaseDirectory, "kanko-desktop.ico");
+        Check(File.Exists(icon) && !ShellIcon.Point(link, @"C:\baska.exe", icon) && ShellIcon.Point(link, Environment.ProcessPath!, icon) && !ShellIcon.Point(link, Environment.ProcessPath!, icon), "kısayol simgesi");
+        dynamic now = shell.CreateShortcut(link);
+        Check(((string)now.IconLocation).StartsWith(icon, StringComparison.OrdinalIgnoreCase) && (string)now.Arguments == "--x", "kısayolun kalanı değişmemeli");
+        File.Delete(link);
     }
 
     static void TestClips()

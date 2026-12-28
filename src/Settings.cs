@@ -3,7 +3,7 @@ using Microsoft.Win32;
 
 namespace Kanko;
 
-/// <summary>Adanın bir sayfası. Items: gösterge anahtarları ve araçlar (clip, convert).</summary>
+/// <summary>Adanın bir sayfası. Items: gösterge anahtarları ve araçlar (clip, convert, send).</summary>
 sealed record IslandPage(string Id, string Name, List<string> Items);
 
 /// <summary>Kullanıcı ayarları. Pil göstergesi dışında her şey kapalı başlar.</summary>
@@ -33,7 +33,10 @@ sealed class Settings
     public bool ClipPaused { get; set; }
     public bool ClipPageAdded { get; set; }
     public bool ConvertPageAdded { get; set; }
-    /// <summary>Boşsa Belgeler\Kanko Dönüştürülenler.</summary>
+    public bool SendPageAdded { get; set; }
+    /// <summary>QR Transfer'de seçilen ağ; boşsa en olası ağ kullanılır.</summary>
+    public string? TransferNet { get; set; }
+    /// <summary>Boşsa Belgeler\Kanko Desktop\Dönüştürülenler.</summary>
     public string? ConvertFolder { get; set; }
     public double ConvertMb { get; set; } = 5;
     public int ClipDays { get; set; } = 7;
@@ -69,6 +72,13 @@ sealed class Settings
             ConvertPageAdded = true;
             if (!Pages.Any(p => p.Items.Contains(Widgets.WidgetData.Convert))) AddPage("Dönüştür", Widgets.WidgetData.Convert);
         }
+        if (!SendPageAdded)
+        {
+            SendPageAdded = true;
+            if (!Pages.Any(p => p.Items.Contains(Widgets.WidgetData.Send))) AddPage("QR Transfer", Widgets.WidgetData.Send);
+        }
+        // 1.9: çıktılar tek klasörde toplandı. Kullanıcının kendi seçtiği klasöre dokunulmaz.
+        if (string.Equals(ConvertFolder, Folders.Old, StringComparison.OrdinalIgnoreCase)) ConvertFolder = null;
         return this;
     }
 

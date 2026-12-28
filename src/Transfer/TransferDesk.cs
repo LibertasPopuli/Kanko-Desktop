@@ -1,0 +1,166 @@
+using System.Net.NetworkInformation;
+using QRCoder;
+
+namespace Kanko.Transfer;
+
+record Arrival(string Id, string Path, long Size, long Time);
+
+/// <summary>QR Transfer masası: sayfa, ada ve mini pencere aynı kodu, dosyaları ve gelenleri gösterir. Yalnızca arayüz iş parçacığında kullanılır.</summary>
+sealed class TransferDesk : IDisposable
+{
+    const int MaxFiles = 200;
+    // Telefondan gelen program ya da betik tek tıkla çalışmasın, klasörde gösterilsin.
+    static readonly HashSet<string> Safe = new(".pdf .udf .docx .doc .odt .rtf .xlsx .xls .ods .pptx .ppt .odp .csv .txt .jpg .jpeg .png .gif .webp .heic .heif .bmp .tif .tiff .mp4 .mov .m4v .mkv .webm .avi .mp3 .m4a .aac .wav .ogg .opus .flac .zip .rar .7z".Split(' '), StringComparer.OrdinalIgnoreCase);
+    readonly Settings _settings;
+    readonly Action<Action> _ui;
+    readonly Action _changed;
+    readonly Action<List<Arrival>> _arrived;
+    readonly List<Arrival> _results = [], _batch = [];
+    TransferServer? _server;
+    List<LocalNet> _nets = [];
+    string? _url;
+    bool[][] _matrix = [];
+    bool? _allowed;
+
+    public TransferDesk(Settings settings, Action<Action> ui, Action changed, Action<List<Arrival>> arrived)
+    {
+        (_settings, _ui, _changed, _arrived) = (settings, ui, changed, arrived);
+        NetworkChange.NetworkAddressChanged += OnNetwork;
+    }
+
+    public List<string> Files { get; private set; } = [];
+    public IReadOnlyList<Arrival> Results => _results;
+    public string? Notice { get; private set; }
+    /// <summary>Yönetici izni bekleniyor.</summary>
+    public bool Waiting { get; private set; }
+    public bool On => _server is not null;
+    public int Phones => _server?.Phones ?? 0;
+    public List<Job> Jobs => _server?.Jobs ?? [];
+    public string? Url => _server?.Url;
+    /// <summary>Kodun kalan ömrü, 1'den 0'a.</summary>
+    public float Left => (_server?.Left ?? 0) / (float)TransferServer.CodeMs;
+    public static string Folder => Folders.Of(Folders.Transfers);
+    public bool Sent(string path) => _server?.Sent(path) == true;
+
+    /// <summary>QR'ın kareleri, dört karelik boş kenarıyla. true koyu demektir.</summary>
+    public bool[][] Matrix
+    {
+        get
+        {
+            if (_server?.Url is not { } url) return [];
+            if (url != _url)
+            {
+                using var data = QRCodeGenerator.GenerateQrCode(url, QRCodeGenerator.ECCLevel.M);
+                (_url, _matrix) = (url, [.. data.ModuleMatrix.Select(row => row.Cast<bool>().ToArray())]);
+            }
+            return _matrix;
+        }
+    }
+
+    public void Add(IEnumerable<string> paths)
+    {
+        var added = paths.Where(p => !Files.Contains(p, StringComparer.OrdinalIgnoreCase)).ToList();
+        var good = added.Where(File.Exists).Take(MaxFiles - Files.Count).ToList();
+        Files = [.. Files, .. good];
+        Notice = added.Any(Directory.Exists) ? "Klasör gönderilemez, içindeki dosyaları seç." : null;
+        _server?.Share(Files);
+        _changed();
+        if (good.Count > 0) _ = Start();
+    }
+    public void Remove(int i) { if (i < 0 || i >= Files.Count) return; Files = [.. Files.Where((_, k) => k != i)]; _server?.Share(Files); _changed(); }
+    public void Clear() { Files = []; Notice = null; _server?.Share(Files); _changed(); }
+
+    public async Task Start()
+    {
+        if (On || Waiting) return;
+        Notice = null;
+        if (!Firewall.Allowed())
+        {
+            Waiting = true;
+            _changed();
+            var allowed = await Firewall.Allow();
+            Waiting = false;
+            if (!allowed) { Notice = "Yönetici izni verilmedi. Telefonun bu bilgisayara ulaşması için bir kez gerekli."; _changed(); return; }
+        }
+        _allowed = true;
+        Listen();
+    }
+
+    void Listen()
+    {
+        _nets = Log.Try("Ağlar", [], LocalNet.All);
+        var net = _nets.Find(n => n.Name == _settings.TransferNet) ?? _nets.FirstOrDefault();
+        if (net is null) { Notice = "Bu bilgisayar bir ağa bağlı görünmüyor."; _changed(); return; }
+        try
+        {
+            var server = _server = new TransferServer(net, Path.Combine(AppContext.BaseDirectory, "wwwroot"), Folder);
+            server.Changed += () => _ui(() => { if (_server == server) _changed(); });
+            server.Idle += () => _ui(() => { if (_server != server) return; Stop(); Notice = "Uzun süre kullanılmadığı için kapandı."; _changed(); });
+            server.Received += path => _ui(() => OnReceived(path));
+            server.Share(Files);
+        }
+        catch (Exception e) { Log.Error("QR Transfer", e); _server = null; Notice = "Bağlantı açılamadı. Tekrar dene."; }
+        _changed();
+    }
+
+    public void Stop()
+    {
+        if (_server is null) return;
+        _server.Dispose();
+        _server = null;
+        Flush();
+        _changed();
+    }
+
+    public void Renew() => _server?.Renew();
+    public void Use(string net)
+    {
+        _settings.TransferNet = net;
+        _settings.Save();
+        if (!On) return;
+        _server!.Dispose();
+        _server = null;
+        Listen();
+    }
+
+    void OnNetwork(object? sender, EventArgs e) => _ui(() =>
+    {
+        if (_server is null || Log.Try("Ağlar", [], LocalNet.All).Any(n => n.Address.Equals(_server.Net.Address))) return;
+        Stop();
+        Notice = "Ağ bağlantısı değişti. QR kodu yeniden göster.";
+        _changed();
+    });
+
+    void OnReceived(string path)
+    {
+        var a = new Arrival(Guid.NewGuid().ToString("N")[..8], path, Log.Try("Gelen dosya", 0L, () => new FileInfo(path).Length), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        _results.Insert(0, a);
+        if (_results.Count > 50) _results.RemoveAt(50);
+        _batch.Add(a);
+        // Art arda gelen dosyalar tek bildirimde toplanır.
+        var count = _batch.Count;
+        _ = Task.Delay(1500).ContinueWith(_ => _ui(() => { if (count == _batch.Count && !Jobs.Any(j => j.Incoming)) Flush(); }));
+        _changed();
+    }
+    void Flush() { if (_batch.Count == 0) return; _arrived([.. _batch]); _batch.Clear(); }
+
+    string? Output(string id) => _results.Find(r => r.Id == id)?.Path is { } p && File.Exists(p) ? p : null;
+    public void Open(string id)
+    {
+        if (Output(id) is not { } p) { Notice = "Dosya artık yerinde değil."; _changed(); }
+        else if (!(Safe.Contains(Path.GetExtension(p)) ? Folders.Open(p) : Folders.Show(p))) { Notice = "Bu dosyayı açacak bir program bulunamadı."; _changed(); }
+    }
+    public void Show(string id) { if (Output(id) is { } p) Folders.Show(p); else { Notice = "Dosya artık yerinde değil."; _changed(); } }
+    public void OpenFolder() => Folders.Open(Log.Try("Klasör", Folder, () => Directory.CreateDirectory(Folder).FullName));
+
+    public object State => new
+    {
+        type = "send", allowed = _allowed ??= Firewall.Allowed(), On, Waiting, Notice, Folder, Phones, code = Matrix.Select(r => string.Concat(r.Select(b => b ? '1' : '0'))), left = _server?.Left ?? 0, life = TransferServer.CodeMs,
+        files = Files.Select(f => new { name = Path.GetFileName(f), size = Log.Try("Dosya", 0L, () => new FileInfo(f) is { Exists: true } i ? i.Length : 0), sent = Sent(f) }),
+        jobs = Jobs.Select(j => new { j.Name, j.Incoming, j.Size, j.Done }),
+        results = _results.Select(r => new { r.Id, name = Path.GetFileName(r.Path), r.Size, r.Time }),
+        nets = _nets.Select(n => new { id = n.Name, name = $"{n.Name}, {n.Address}" }), net = _server?.Net.Name,
+    };
+
+    public void Dispose() { NetworkChange.NetworkAddressChanged -= OnNetwork; _server?.Dispose(); _server = null; }
+}

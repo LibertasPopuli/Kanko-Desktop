@@ -53,6 +53,9 @@ b, strong, dt { font-weight: 500; }
 .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 32px; padding: clamp(4px, 2.4vh, 24px) 0 24px; text-shadow: 0 1px 14px #0a10304d; }
 .hero h1 { font-size: clamp(66px, 12.5vh, 108px); font-weight: 300; line-height: .95; letter-spacing: -.04em; font-feature-settings: "tnum"; }
 .hero p { font-size: 21px; margin-top: 10px; line-height: 1.35; }
+.hero .side { display: grid; gap: 16px; justify-items: end; align-self: flex-start; }
+.now { text-align: right; } .now time { display: block; font-size: clamp(40px, 7vh, 60px); font-weight: 300; line-height: 1; letter-spacing: -.02em; font-feature-settings: "tnum"; } .now p { font-size: 18px; margin-top: 6px; }
+.pills:empty { display: none; }
 .pills { display: grid; gap: 10px; justify-items: end; text-shadow: none; }
 .pill { display: flex; align-items: center; gap: 12px; padding: 13px 20px; border-radius: 22px; text-align: left; cursor: pointer; }
 .pill .icon { color: var(--acc); }
@@ -302,6 +305,22 @@ input.mb { width: 68px; color: var(--ink); }
 #welcome h1 { font-size: 42px; font-weight: 300; line-height: 1.1; }
 #welcome .actions { margin-top: 40px; }
 .news { grid-template-columns: 210px 1fr; gap: 24px 30px; margin-top: 40px; } .news dt { font: 500 17px/1.5 Outfit, "Segoe UI", sans-serif; color: var(--ink); } .news dd { text-align: left; color: var(--soft); }
+/* QR Transfer */
+.transfer { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 44px; align-items: start; margin: 6px 0 28px; }
+.qrside { display: grid; gap: 12px; justify-items: center; text-align: center; }
+.qr { width: 264px; height: 264px; padding: 0; border: 0; border-radius: 28px; background: #fff; display: grid; place-content: center; cursor: pointer; transition: background .2s; }
+.qr:hover { background: #e9ecf6; }
+.qr .code, .qr svg { display: block; } .qr .code svg { width: 252px; height: 252px; fill: #121830; }
+.qr.off { background: var(--up); border: 1.5px dashed #ffffff59; cursor: default; } .qr.off .icon { width: 72px; height: 72px; stroke-width: 1.2; color: var(--soft); }
+.life { width: 200px; margin: 0; } .life i { background: var(--acc); transition: none; }
+.state { font-size: 18px; font-weight: 500; }
+.flow .drop { min-height: 264px; } .flow .drop.small { min-height: 92px; }
+.flow .files { margin-bottom: 28px; } .flow small { display: block; } .files small.ok { color: var(--acc); }
+.job { margin-bottom: 24px; } .job p { overflow-wrap: anywhere; } .job .progress { margin-top: 8px; }
+.sc-send { display: flex; align-items: center; gap: 24px; } .sc-send div { display: grid; gap: 4px; } .sc-send b { font-weight: 500; } .sc-send div span { color: var(--soft); }
+.sc-qr { display: grid; place-content: center; width: 92px; height: 92px; border-radius: 20px; background: #fff; color: #121830; } .sc-qr .icon { width: 56px; height: 56px; }
+@media (max-width: 1000px) { .transfer { grid-template-columns: 216px minmax(0, 1fr); gap: 28px; } .qr { width: 216px; height: 216px; } .qr .code svg { width: 206px; height: 206px; } }
+
 @media (max-width: 1100px) { #top { padding: 16px 28px 0; } main { padding: 18px 28px 28px; } .body { padding: 12px 28px 28px; } .guide { grid-template-columns: 150px minmax(0, 1fr); gap: 32px; } .scene > * { max-width: 100%; } .rows button { grid-template-columns: 24px minmax(0, 1fr) 64px 180px; } .tiles { gap: 16px; } .tile { padding: 20px; } .heat { padding: 0; } }
 @media (max-width: 1000px) { #ends span { display: none; } #ends button { width: 46px; padding: 0; justify-content: center; } #ends { margin-right: 0; } }
 @media (max-height: 720px) { .tiles { grid-auto-rows: minmax(158px, 1fr); } .hero { padding-bottom: 16px; } .hero p { font-size: 18px; margin-top: 6px; } .tile .big { font-size: 34px; margin: 9px 0; } .tile .drives { gap: 9px; margin-top: 10px; } .apps { grid-auto-rows: minmax(176px, auto); } }

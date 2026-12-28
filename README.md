@@ -1,6 +1,6 @@
-# Kanko PC Hardware
+# Kanko Desktop
 
-Bilgisayarın donanımını, sıcaklıklarını ve anlık performansını gösteren Windows uygulaması.
+Bilgisayarın donanımını izleyen, dosya dönüştüren, telefonla dosya alıp gönderen ve kopyaladıklarını saklayan Windows uygulaması. Eski adı Kanko PC Hardware.
 
 ## Kurulum
 
@@ -8,7 +8,7 @@ Bilgisayarın donanımını, sıcaklıklarını ve anlık performansını göste
 
 Uygulama imzalı olmadığı için Windows "bilinmeyen yayıncı" uyarısı gösterebilir.
 
-## Neler gösterir
+## Neler yapar
 
 - Ekran kartı: sıcaklık, güç, voltaj, saat hızı, kullanım, fan
 - İşlemci: toplam ve iş parçacığı başına kullanım ve saat hızı
@@ -20,9 +20,10 @@ Uygulama imzalı olmadığı için Windows "bilinmeyen yayıncı" uyarısı gös
 - İsteğe bağlı: tepside çalışma, Windows ile açılma, oyun raporları, içeriği seçilebilen mini pencere ve ekranın üstünde fareyle büyüyen, sayfalı ada
 - Pano geçmişi (isteğe bağlı): kopyalanan yazı, link ve resimler; arama ve sabitleme. Kayıtlar Windows hesabına bağlı şifreyle yalnızca bilgisayarda tutulur
 - Dosya dönüştürme: resim, PDF, Word, metin ve UYAP Doküman Editörü (UDF) dosyaları arasında; PDF birleştirme ve verilen boyutun altına küçültme. Uygulama penceresine, adaya ya da mini pencereye sürükleyip bırakılabilir. Her şey bilgisayarda yapılır, asıl dosya değişmez
+- QR Transfer: telefonun kamerasıyla QR okutup aynı ağdaki iPhone ya da Android telefonla iki yönlü dosya aktarımı. Telefona uygulama gerekmez, dosyalar internete çıkmaz. Kod 30 saniyede bir değişir; ilk kullanımda güvenlik duvarı kuralı için bir kez yönetici izni istenir
 - FPS (isteğe bağlı, yönetici izni ister): Windows olay kayıtlarından ölçülür, oyuna müdahale edilmez
 
-Uygulama yalnızca okur, donanım ayarı değiştirmez.
+Uygulama donanımı yalnızca okur, ayarını değiştirmez. Oluşturduğu dosyalar `Belgeler\Kanko Desktop` içinde, araca göre ayrı klasörlerde durur.
 
 İşlemci sıcaklığı, voltajı ve gücü ile anakart sıcaklığı isteğe bağlıdır. Açarsan [PawnIO](https://github.com/namazso/PawnIO.Setup) sürücüsü kurulur ve uygulama her açılışta yönetici izni ister. FACEIT hile koruması bu sürücüyü engelliyor.
 
@@ -34,7 +35,7 @@ Uygulama yalnızca okur, donanım ayarı değiştirmez.
 
 ## Kullanılan açık kaynak projeler
 
-[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0), [HidSharp](https://www.zer7.com/software/hidsharp) (Apache-2.0), [Velopack](https://github.com/velopack/velopack) (MIT), [PDFsharp](https://github.com/empira/PDFsharp) 6.2 (MIT), [PdfPig](https://github.com/UglyToad/PdfPig) (Apache-2.0), [PDFium](https://pdfium.googlesource.com/pdfium/) ([bblanchon derlemesi](https://github.com/bblanchon/pdfium-binaries), BSD-3-Clause ve Apache-2.0), [Magick.NET](https://github.com/dlemstra/Magick.NET) (Apache-2.0), Microsoft WebView2, [Outfit](https://github.com/Outfitio/Outfit-Fonts) yazı tipi (OFL-1.1)
+[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0), [HidSharp](https://www.zer7.com/software/hidsharp) (Apache-2.0), [Velopack](https://github.com/velopack/velopack) (MIT), [PDFsharp](https://github.com/empira/PDFsharp) 6.2 (MIT), [PdfPig](https://github.com/UglyToad/PdfPig) (Apache-2.0), [PDFium](https://pdfium.googlesource.com/pdfium/) ([bblanchon derlemesi](https://github.com/bblanchon/pdfium-binaries), BSD-3-Clause ve Apache-2.0), [Magick.NET](https://github.com/dlemstra/Magick.NET) (Apache-2.0), [QRCoder](https://github.com/Shane32/QRCoder) (MIT), Microsoft WebView2, [Outfit](https://github.com/Outfitio/Outfit-Fonts) yazı tipi (OFL-1.1)
 
 UDF biçimi için başvurulan: [uyap-udf](https://github.com/feelere/uyap-udf) (MIT)
 

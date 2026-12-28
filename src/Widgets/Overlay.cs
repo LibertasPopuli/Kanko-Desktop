@@ -4,6 +4,7 @@ using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using Kanko.Clip;
 using Kanko.Documents;
+using Kanko.Transfer;
 
 namespace Kanko.Widgets;
 
@@ -89,48 +90,143 @@ abstract class Overlay : Form
         Write(g, c.Label, f, Color.FromArgb(A(255), c.Kind == "link" ? Accent : Ink), x, r.Y + (r.Height - f.Height) / 2, end - x);
     }
 
-    // ---- Dosya dönüştürme alanı ----
+    // ---- Dosya bırakma: Dönüştür ve QR Transfer alanları ----
     protected const float ConvertHeight = 96;
     /// <summary>Dosya seçme penceresini açar.</summary>
-    protected Action? PickFiles;
+    Action? _pickConvert, _pickSend;
     ConvertDesk? _desk;
-    bool _dropping;
+    TransferDesk? _send;
+    RectangleF _convertArea, _sendArea; // her çizimde yeniden doldurulur
+    bool _files;                        // üzerinde dosya sürükleniyor
+    string? _drop;                      // bırakılırsa gideceği yer
 
-    protected void AcceptFiles(ConvertDesk desk, Action pick) { _desk = desk; PickFiles = pick; AllowDrop = true; }
-    /// <summary>Üzerine dosya getirildi. Dönüştürme alanı yoksa false döner.</summary>
+    protected void AcceptFiles(ConvertDesk desk, TransferDesk send, Action pickConvert, Action pickSend) { (_desk, _send, _pickConvert, _pickSend) = (desk, send, pickConvert, pickSend); AllowDrop = true; }
+    /// <summary>Üzerine dosya getirildi. Bırakılacak alan yoksa false döner.</summary>
     protected virtual bool FilesOver() => false;
+    string? DropTarget() =>
+        !_files ? null
+        : !_sendArea.IsEmpty && (_convertArea.IsEmpty || _sendArea.Contains(PointToClient(Cursor.Position))) ? "send"
+        : !_convertArea.IsEmpty ? "convert" : null;
+    void Dragging(DragEventArgs e)
+    {
+        // Dosya sürüklerken sayfa adının üstüne gelmek o sayfaya geçirir.
+        if (_files && HitAt() is { } id && id.StartsWith("tab:")) Hits.FindLast(h => h.Id == id).Act();
+        var next = DropTarget();
+        if (next != _drop) { _drop = next; Redraw(); }
+        e.Effect = _files ? DragDropEffects.Copy : DragDropEffects.None;
+    }
     protected override void OnDragEnter(DragEventArgs e)
     {
         base.OnDragEnter(e);
-        _dropping = _desk is not null && e.Data?.GetDataPresent(DataFormats.FileDrop) == true && FilesOver();
-        e.Effect = _dropping ? DragDropEffects.Copy : DragDropEffects.None;
-        Redraw();
+        _files = _desk is not null && e.Data?.GetDataPresent(DataFormats.FileDrop) == true && FilesOver();
+        Dragging(e);
     }
-    protected override void OnDragOver(DragEventArgs e) { base.OnDragOver(e); e.Effect = _dropping ? DragDropEffects.Copy : DragDropEffects.None; }
-    protected override void OnDragLeave(EventArgs e) { base.OnDragLeave(e); _dropping = false; Redraw(); }
+    protected override void OnDragOver(DragEventArgs e) { base.OnDragOver(e); Dragging(e); }
+    protected override void OnDragLeave(EventArgs e) { base.OnDragLeave(e); _files = false; _drop = null; Redraw(); }
     protected override void OnDragDrop(DragEventArgs e)
     {
         base.OnDragDrop(e);
-        if (_dropping && e.Data?.GetData(DataFormats.FileDrop) is string[] files) _desk!.Add(files);
-        _dropping = false;
+        var target = DropTarget();
+        _files = false;
+        _drop = null;
+        if (target is not null && e.Data?.GetData(DataFormats.FileDrop) is string[] files) { if (target == "send") _send!.Add(files); else _desk!.Add(files); }
         Redraw();
     }
 
+    protected static Color Fade(Color c, float alpha) => Color.FromArgb((int)(c.A * Math.Clamp(alpha, 0, 1)), c);
+    /// <summary>Hap biçimli düğme çizer, bir sonrakinin başlayacağı yeri döndürür.</summary>
+    float Pill(Graphics g, Font f, string id, string label, float x, float y, float alpha, Action act, bool main = false)
+    {
+        var b = new RectangleF(x, y, PillWidth(g, f, label), S(27));
+        using var shape = Rounded(b, S(13.5f));
+        using var fill = new SolidBrush(Fade(Color.FromArgb(main ? Hover == id ? 225 : 255 : Hover == id ? 72 : 42, 255, 255, 255), alpha));
+        g.FillPath(fill, shape);
+        Write(g, label, f, Fade(main ? OnWhite : Ink, alpha), x + S(11), y + (b.Height - f.Height) / 2);
+        Hits.Add((b, id, act));
+        return b.Right + S(6);
+    }
+    float PillWidth(Graphics g, Font f, string label) => Measure(g, label, f) + S(22);
+    void Dashed(Graphics g, RectangleF r, bool hot, bool dropping, float alpha)
+    {
+        using var shape = Rounded(new RectangleF(r.X + .5f, r.Y + .5f, r.Width - 1, r.Height - 1), S(16));
+        using var fill = new SolidBrush(Fade(Color.FromArgb(hot ? 34 : 12, dropping ? Accent : Color.White), alpha));
+        using var pen = new Pen(Fade(hot ? Ink : Color.FromArgb(100, 255, 255, 255), alpha), S(1.2f)) { DashStyle = DashStyle.Dash };
+        g.FillPath(fill, shape);
+        g.DrawPath(pen, shape);
+    }
+    void Progress(Graphics g, float x, float y, float width, double part, float alpha)
+    {
+        using Brush track = new SolidBrush(Fade(Color.FromArgb(40, 255, 255, 255), alpha)), bar = new SolidBrush(Fade(Accent, alpha));
+        var line = new RectangleF(x, y, width, S(5));
+        using (var p = Rounded(line, S(3))) g.FillPath(track, p);
+        line.Width *= (float)Math.Clamp(part, .06, 1);
+        using (var p = Rounded(line, S(3))) g.FillPath(bar, p);
+    }
+
+    // ---- QR Transfer alanı ----
+    const float QrSide = 148;
+    /// <summary>stacked: dar pencerede yazılar kodun altına iner.</summary>
+    protected float SendHeight(bool stacked) => _send?.On != true ? ConvertHeight : stacked ? QrSide + 92 : QrSide + 8;
+
+    protected void DrawSend(Graphics g, RectangleF r, Font f, Font small, float alpha, bool stacked)
+    {
+        if (_send is not { } send) return;
+        _sendArea = r;
+        void Center(string text, Font font, Color c, float y) => Write(g, text, font, Fade(c, alpha), Math.Max(r.X + S(8), r.X + (r.Width - Measure(g, text, font)) / 2), y, r.Width - S(16));
+        if (_drop == "send") { Dashed(g, r, true, true, alpha); Center("Bırak, telefona gönderelim", f, Ink, r.Y + (r.Height - f.Height) / 2); return; }
+        if (!send.On)
+        {
+            Dashed(g, r, false, false, alpha);
+            if (send.Waiting) { Center("Yönetici izni bekleniyor…", f, Ink, r.Y + (r.Height - f.Height) / 2); return; }
+            Center(send.Notice ?? "Telefonunla dosya alıp gönder", send.Notice is null ? f : small, Ink, r.Y + S(18));
+            const string show = "QR göster", pick = "Dosya seç";
+            var at = r.X + (r.Width - PillWidth(g, f, show) - PillWidth(g, f, pick) - S(6)) / 2;
+            at = Pill(g, f, "send-on", show, at, r.Y + S(50), alpha, () => _ = send.Start(), true);
+            Pill(g, f, "send-pick", pick, at, r.Y + S(50), alpha, () => _pickSend?.Invoke());
+            return;
+        }
+        var side = S(QrSide);
+        var plate = new RectangleF(stacked ? r.X + (r.Width - side) / 2 : r.X, r.Y, side, side);
+        using (var shape = Rounded(plate, S(14))) using (var white = new SolidBrush(Fade(Hover == "send-new" ? Color.FromArgb(236, 238, 246) : Color.White, alpha))) g.FillPath(white, shape);
+        if (send.Matrix is { Length: > 0 } m)
+        {
+            // Kareler tam piksele otursun ki kamera kolay okusun.
+            var cell = Math.Max(1, (int)(side / m.Length));
+            float left = MathF.Round(plate.X + (side - cell * m.Length) / 2), top = MathF.Round(plate.Y + (side - cell * m.Length) / 2);
+            using var dark = new SolidBrush(Fade(Color.FromArgb(18, 24, 48), alpha));
+            var before = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.None;
+            for (var y = 0; y < m.Length; y++) for (var x = 0; x < m[y].Length; x++) if (m[y][x]) g.FillRectangle(dark, left + x * cell, top + y * cell, cell, cell);
+            g.SmoothingMode = before;
+        }
+        Hits.Add((plate, "send-new", send.Renew));
+        Progress(g, plate.X + S(10), plate.Bottom + S(4), side - S(20), send.Left, alpha * .8f);
+
+        float tx = stacked ? r.X : plate.Right + S(16), ty = stacked ? plate.Bottom + S(16) : r.Y + S(6), tw = r.Right - tx, by = r.Bottom - S(stacked ? 27 : 35);
+        var job = send.Jobs.FirstOrDefault();
+        var last = send.Results.FirstOrDefault();
+        Write(g, job is not null ? job.Incoming ? "Telefondan geliyor" : "Telefona gidiyor" : "Telefonun kamerasıyla okut", f, Fade(Ink, alpha), tx, ty, tw);
+        ty += S(22);
+        if (job is not null)
+        {
+            var part = job.Done / (double)Math.Max(1, job.Size);
+            Write(g, $"%{Math.Min(100, part * 100):0} {job.Name}", small, Fade(Soft, alpha), tx, ty, tw);
+            if (!stacked) Progress(g, tx, ty + S(24), tw, part, alpha);
+        }
+        else Write(g, send.Notice ?? (last is not null ? $"Geldi: {Path.GetFileName(last.Path)}" : send.Files.Count > 0 ? $"{send.Files.Count} dosya telefona hazır" : send.Phones > 0 ? "Telefon bağlı" : "Telefon aynı ağda olmalı"), small, Fade(last is not null && send.Notice is null ? Accent : Soft, alpha), tx, ty, tw);
+        var next = Pill(g, f, "send-pick", "Dosya ekle", tx, by, alpha, () => _pickSend?.Invoke());
+        if (last is not null) next = Pill(g, f, "send-open", "Aç", next, by, alpha, () => send.Open(last.Id));
+        Pill(g, f, "send-off", "Bitir", next, by, alpha, send.Stop);
+    }
+
+    // ---- Dosya dönüştürme alanı ----
     /// <summary>Boşken bırakma alanı, dosya varken tür düğmeleri, bitince sonuç.</summary>
     protected void DrawConvert(Graphics g, RectangleF r, Font f, Font small, float alpha)
     {
         if (_desk is not { } desk) return;
-        Color C(Color c) => Color.FromArgb((int)(c.A * Math.Clamp(alpha, 0, 1)), c);
-        float Button(string id, string label, float x, float y, Action act, bool main = false)
-        {
-            var b = new RectangleF(x, y, Measure(g, label, f) + S(22), S(27));
-            using var shape = Rounded(b, S(13.5f));
-            using var fill = new SolidBrush(C(Color.FromArgb(main ? Hover == id ? 225 : 255 : Hover == id ? 72 : 42, 255, 255, 255)));
-            g.FillPath(fill, shape);
-            Write(g, label, f, C(main ? OnWhite : Ink), x + S(11), y + (b.Height - f.Height) / 2);
-            Hits.Add((b, id, act));
-            return b.Right + S(6);
-        }
+        _convertArea = r;
+        Color C(Color c) => Fade(c, alpha);
+        float Button(string id, string label, float x, float y, Action act, bool main = false) => Pill(g, f, id, label, x, y, alpha, act, main);
         void Close(string id, Action act)
         {
             var b = new RectangleF(r.Right - S(24), r.Y, S(24), S(22));
@@ -145,26 +241,17 @@ abstract class Overlay : Form
         if (desk.Busy)
         {
             Write(g, desk.Total > 1 ? $"Dönüştürülüyor, {Math.Min(desk.Done + 1, desk.Total)} / {desk.Total}" : "Dönüştürülüyor…", f, C(Ink), r.X, r.Y + S(24), r.Width);
-            using Brush track = new SolidBrush(C(Color.FromArgb(40, 255, 255, 255))), bar = new SolidBrush(C(Accent));
-            var line = new RectangleF(r.X, r.Y + S(52), r.Width, S(5));
-            using (var p = Rounded(line, S(3))) g.FillPath(track, p);
-            line.Width *= Math.Max(.06f, desk.Done / (float)Math.Max(1, desk.Total));
-            using (var p = Rounded(line, S(3))) g.FillPath(bar, p);
+            Progress(g, r.X, r.Y + S(52), r.Width, desk.Done / (double)Math.Max(1, desk.Total), alpha);
             return;
         }
-        if (_dropping || desk.Files.Count == 0 && desk.Last is null)
+        var dropping = _drop == "convert";
+        if (dropping || desk.Files.Count == 0 && desk.Last is null)
         {
-            var box = new RectangleF(r.X + .5f, r.Y + .5f, r.Width - 1, r.Height - 1);
-            using var shape = Rounded(box, S(16));
-            var hot = _dropping || Hover == "conv-pick";
-            using var fill = new SolidBrush(C(Color.FromArgb(hot ? 34 : 12, _dropping ? Accent : Color.White)));
-            using var pen = new Pen(C(hot ? Ink : Color.FromArgb(100, 255, 255, 255)), S(1.2f)) { DashStyle = DashStyle.Dash };
-            g.FillPath(fill, shape);
-            g.DrawPath(pen, shape);
+            Dashed(g, r, dropping || Hover == "conv-pick", dropping, alpha);
             void Center(string text, Font font, Color c, float y) => Write(g, text, font, C(c), Math.Max(r.X + S(8), r.X + (r.Width - Measure(g, text, font)) / 2), y, r.Width - S(16));
-            Center(_dropping ? "Bırak, dönüştürelim" : "Dosyayı buraya bırak ya da tıkla", f, Ink, r.Y + S(26));
+            Center(dropping ? "Bırak, dönüştürelim" : "Dosyayı buraya bırak ya da tıkla", f, Ink, r.Y + S(26));
             Center(desk.Notice ?? "PDF, Word, UDF, resim, metin", small, Soft, r.Y + S(50));
-            if (!_dropping) Hits.Add((r, "conv-pick", () => PickFiles?.Invoke()));
+            if (!dropping) Hits.Add((r, "conv-pick", () => _pickConvert?.Invoke()));
             return;
         }
         if (desk.Last is { } last && desk.Results.Count > 0)
@@ -179,7 +266,7 @@ abstract class Overlay : Form
             var x = r.X;
             if (last.Ok == 1 && !many) x = Button("conv-open", "Aç", x, r.Y + S(60), () => desk.Open(id), true);
             if (last.Ok > 0) x = Button("conv-folder", many ? "Klasörü aç" : "Klasörde göster", x, r.Y + S(60), () => { if (many) desk.OpenFolder(); else desk.Show(id); }, many);
-            Button("conv-new", "Yeni dosya", x, r.Y + S(60), () => { desk.Clear(); PickFiles?.Invoke(); });
+            Button("conv-new", "Yeni dosya", x, r.Y + S(60), () => { desk.Clear(); _pickConvert?.Invoke(); });
             return;
         }
         Write(g, desk.Files.Count == 1 ? Path.GetFileName(desk.Files[0]) : $"{desk.Files.Count} dosya", f, C(Ink), r.X, r.Y + S(3), r.Width - S(28));
@@ -303,6 +390,7 @@ abstract class Overlay : Form
     {
         if (!IsHandleCreated || size.Width <= 0 || size.Height <= 0) return;
         Backdrop(at, size, radius, visible);
+        _convertArea = _sendArea = RectangleF.Empty;
         nint screen = GetDC(0), dc = CreateCompatibleDC(screen);
         var info = new BitmapInfo { Size = 40, Width = size.Width, Height = -size.Height, Planes = 1, Bits = 32 };
         var dib = CreateDIBSection(screen, ref info, 0, out var bits, 0, 0);

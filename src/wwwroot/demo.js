@@ -1,7 +1,7 @@
 'use strict';
 // Uygulama dışında, tarayıcıda arayüzü denemek için uydurma veriler.
-{ const seen = new URLSearchParams(location.search).get('seen'); receive({ type: 'app', version: '1.8.0', first: seen === 'ilk', seen: seen === 'ilk' ? null : seen || '1.8.0' }); }
-{ const at = new URLSearchParams(location.search).get('saat'); if (at) { const [d, m] = at.split(','); const t = new Date(d); if (m) t.setMinutes(+m); const real = sky.update; sky.update = () => real(t); sky.update(); } } // ?saat=2026-06-21T12:00+03:00 manzarayı o ana kurar
+{ const seen = new URLSearchParams(location.search).get('seen'); receive({ type: 'app', version: '1.9.0', first: seen === 'ilk', seen: seen === 'ilk' ? null : seen || '1.9.0' }); }
+{ const at = new URLSearchParams(location.search).get('saat'); if (at) { const [d, m] = at.split(','); const t = new Date(d); if (m) t.setMinutes(+m); const real = sky.update; sky.update = () => real(t); app.clock = () => t; sky.update(); } } // ?saat=2026-06-21T12:00+03:00 manzarayı o ana kurar
 const demoExtras = !location.search.includes('kapali');
 const G = 2 ** 30, wave = (t, p, a, b) => a + (b - a) * (.5 + .35 * Math.sin(t / p) + .15 * Math.sin(t / p * 3.7));
 const q = (type, name, value) => ({ id: `/gpu/${type}/${name}`, type, name, value });
@@ -31,7 +31,7 @@ else {
     miniItems: ['cpuTemp', 'cpuLoad', 'gpuTemp', 'gpuLoad', 'fps'], island: true, islandSmall: ['cpuLoad', 'gpuTemp', 'fps'], maxPages: 6, clip: true, clipPaused: false, clipDays: 7, pages: [{ id: 'genel', name: 'Genel', items: ['cpuLoad', 'gpuTemp', 'mem', 'vol:C:'] }, { id: 'pano', name: 'Pano', items: ['clip'] }, { id: 'oyun', name: 'Oyun', items: ['fps', 'gpuTemp'] }],
     islandHide: false, islandHideFullscreen: true, islandScreen: 'a', screens: [{ id: 'a', name: 'Monitör 1, 1920×1080, ana' }, { id: 'b', name: 'Monitör 2, 1920×1080' }] });
   const w = (group, ...list) => list.map(([key, name, sensors]) => ({ key, name, group, sensors: !!sensors }));
-  receive({ type: 'widgets', items: [...w('tool', ['clip', 'Pano'], ['convert', 'Dönüştür']), ...w('fps', ['fps', 'FPS']), ...w('cpu', ['cpuTemp', 'Sıcaklık', 1], ['cpuLoad', 'Kullanım'], ['cpuPower', 'Güç', 1], ['cpuClock', 'Hız']),
+  receive({ type: 'widgets', items: [...w('tool', ['clip', 'Pano'], ['convert', 'Dönüştür'], ['send', 'QR Transfer']), ...w('time', ['time', 'Saat'], ['date', 'Tarih']), ...w('fps', ['fps', 'FPS']), ...w('cpu', ['cpuTemp', 'Sıcaklık', 1], ['cpuLoad', 'Kullanım'], ['cpuPower', 'Güç', 1], ['cpuClock', 'Hız']),
     ...w('gpu', ['gpuTemp', 'Sıcaklık'], ['gpuLoad', 'Kullanım'], ['gpuPower', 'Güç'], ['vram', 'Bellek'], ['gpuFan', 'Fan']), ...w('mem', ['mem', 'Yüzde'], ['memGb', 'Miktar']),
     ...w('board', ['boardTemp', 'Sıcaklık', 1]), ...w('net', ['netDown', 'İndirme'], ['netUp', 'Yükleme']), ...w('vol:C:', ['vol:C:', 'Doluluk'], ['free:C:', 'Boş alan']), ...w('vol:D:', ['vol:D:', 'Doluluk'], ['free:D:', 'Boş alan']),
     ...w('disk', ['diskTemp:0', 'C:'], ['diskTemp:1', 'D:']), ...w('fan', ...Array.from({ length: 10 }, (_, i) => ['fan:' + i, { 0: 'Alt sol', 6: 'Arka' }[i] || `Fan ${i + 1}`])), ...w('bat', ['bat:a', 'DeathAdder V3 Pro'], ['bat:b', 'Cloud III Wireless'])] });
@@ -39,10 +39,17 @@ else {
   receive({ type: 'clips', items: [{ id: '1', kind: 'text', time: ago(2), text: 'Sayın müvekkil,\nduruşma günü 14 Ocak saat 10.30 olarak belirlenmiştir. Belgelerinizi en geç bir hafta önce iletmenizi rica ederim.' }, { id: '2', kind: 'link', time: ago(9), text: 'https://github.com/LibertasPopuli/Kanko-PC-Hardware' },
     { id: '3', kind: 'image', time: ago(30), text: 'Resim 1×1', thumb: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' }, { id: '4', kind: 'text', time: ago(2000), text: 'Saygılarımla,\nAv. Örnek Örnekoğlu', pinned: true }, { id: '5', kind: 'text', time: ago(1600), text: 'uzun'.repeat(120) }] });
   const t = (...list) => list.map(([id, name]) => ({ id, name }));
-  receive({ type: 'convert', mb: 5, folder: 'C:\\Users\\Örnek\\Documents\\Kanko Dönüştürülenler', busy: location.search.includes('mesgul'), done: 1, total: 3, notice: null,
+  receive({ type: 'convert', mb: 5, folder: 'C:\\Users\\Örnek\\Documents\\Kanko Desktop\\Dönüştürülenler', busy: location.search.includes('mesgul'), done: 1, total: 3, notice: null,
     files: location.search.includes('bos') ? [] : ['Dava dilekçesi.pdf', 'Ek 1 sözleşme.pdf', 'Ek 2 çok uzun isimli bir banka dekontu taraması 14 Ocak 2026 tarihli.pdf'],
     targets: t(['docx', 'Word'], ['udf', 'UDF'], ['txt', 'Metin'], ['jpg', 'JPG'], ['png', 'PNG'], ['merge', 'Tek PDF yap'], ['shrink', 'Küçült']),
     results: [{ id: '1', source: 'Vekaletname.docx', name: 'Vekaletname.udf', note: "Göndermeden önce UYAP Editör'de kontrol et." }, { id: '2', source: 'tarama.pdf', error: 'Bu PDF taranmış görünüyor, içinde seçilebilir yazı yok.' }] });
+  // ?qr=kapali | bos | dolu (varsayılan)
+  const qr = new URLSearchParams(location.search).get('qr') || 'dolu', rnd = n => Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => {
+    const eye = (a, b) => { const i = x - a, j = y - b; return i < 0 || j < 0 || i > 6 || j > 6 ? null : i % 6 === 0 || j % 6 === 0 || i > 1 && i < 5 && j > 1 && j < 5 ? 1 : 0; };
+    return x < 4 || y < 4 || x > n - 5 || y > n - 5 ? 0 : eye(4, 4) ?? eye(n - 11, 4) ?? eye(4, n - 11) ?? ((x * 7 + y * 13 + x * y) % 3 === 0 ? 1 : 0); }).join(''));
+  receive({ type: 'send', on: qr !== 'kapali', waiting: false, notice: null, folder: 'C:\\Users\\Örnek\\Documents\\Kanko Desktop\\QR Transfer', phones: qr === 'dolu' ? 1 : 0, code: rnd(37), left: 21000, life: 30000, nets: qr === 'dolu' ? [{ id: 'a', name: 'Ethernet, 192.168.1.20' }, { id: 'b', name: 'Wi-Fi, 192.168.1.34' }] : [], net: 'a',
+    files: qr === 'dolu' ? [{ name: 'Dava dilekçesi.pdf', size: 412e3, sent: true }, { name: 'Duruşma tutanağı çok uzun isimli örnek dosya 14 Ocak 2026.pdf', size: 28e5 }] : [],
+    jobs: qr === 'dolu' ? [{ name: 'IMG_4821.mov', incoming: true, size: 84e6, done: 31e6 }] : [], results: qr === 'dolu' ? [{ id: '1', name: 'IMG_4820.jpg', size: 31e5, time: Date.now() - 6e4 }] : [] });
   receive({ type: 'fps', state: 'on' });
   receive({ type: 'battery', devices: [{ name: 'Galaxy Buds3 Pro', kind: 'headset', percent: 70, charging: false, online: true }, { name: 'DualSense', kind: 'gamepad', percent: 60, charging: true, online: true, approximate: true }, { name: 'Salon hoparlörü', kind: 'speaker', percent: null, charging: false, online: true }, { name: 'Razer DeathAdder V3 Pro', kind: 'mouse', percent: 64, charging: false, online: true }, { name: 'HyperX Cloud III Wireless', kind: 'headset', percent: 18, charging: false, online: true }] });
   receive({ type: 'reports', active: null, items: [

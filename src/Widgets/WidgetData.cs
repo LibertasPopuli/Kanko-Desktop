@@ -10,7 +10,7 @@ record Cell(string Label, string Short, List<WidgetItem> Values);
 static class WidgetData
 {
     static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
-    public const string Fps = "fps", Clip = "clip", Convert = "convert";
+    public const string Fps = "fps", Clip = "clip", Convert = "convert", Send = "send";
 
     static string? F(double? v, string unit, string before = "", int digits = 0) => v is { } x && double.IsFinite(x) ? before + x.ToString("N" + digits, Tr) + unit : null;
     static int Heat(double? v, double warm, double hot) => v >= hot ? 2 : v >= warm ? 1 : 0;
@@ -32,6 +32,9 @@ static class WidgetData
         {
             new(Clip, "tool", "Pano", "Pano", "Pano", null), // değer değil araçtır, pencereler kendisi çizer
             new(Convert, "tool", "Dönüştür", "Dönüştür", "Dönüştür", null),
+            new(Send, "tool", "QR Transfer", "QR", "QR Transfer", null),
+            new("time", "time", "Saat", "", "Saat", DateTime.Now.ToString("HH:mm", Tr)), // küçük adada saat kendini anlatır, adı yazılmaz
+            new("date", "date", "Tarih", "", "Tarih", DateTime.Now.ToString("d MMM ddd", Tr)),
             new(Fps, "fps", "FPS", "FPS", "FPS", F(k.Fps, "")),
             new("cpuTemp", "cpu", "İşlemci", "CPU", "Sıcaklık", F(k.CpuTemp, "°"), Heat(k.CpuTemp, 80, 92), true),
             new("cpuLoad", "cpu", "İşlemci", "CPU", "Kullanım", F(k.CpuLoad, "", "%")),

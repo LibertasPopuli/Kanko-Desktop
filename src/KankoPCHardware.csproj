@@ -12,9 +12,10 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>KankoPCHardware</AssemblyName>
     <RootNamespace>Kanko</RootNamespace>
-    <Product>Kanko PC Hardware</Product>
+    <!-- Program dosyasının ve paketin adı (KankoPCHardware) değişmez; değişirse eski sürümler güncelleme alamaz. -->
+    <Product>Kanko Desktop</Product>
     <!-- Yeni sürüm yayınlamak için yalnızca bu numarayı artırıp main dalına gönderin. -->
-    <Version>1.8.0</Version>
+    <Version>1.9.0</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <NoWarn>$(NoWarn);MSB3277</NoWarn>
@@ -29,10 +30,13 @@
     <PackageReference Include="PDFsharp" Version="[6.2.4]" />
     <PackageReference Include="PdfPig" Version="0.1.16" />
     <PackageReference Include="bblanchon.PDFium.Win32" Version="162.0.8230" />
+    <PackageReference Include="QRCoder" Version="1.10.0" />
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="app.ico" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Kısayolların simgesi, ayrıntısı ShellIcon.cs içinde. -->
+    <Content Include="app.ico" Link="kanko-desktop.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -1,6 +1,6 @@
 'use strict';
 const host = window.chrome?.webview;
-const app = { version: '', inventory: null, update: { state: 'checking' }, extras: { state: 'off' }, settings: { games: [] }, widgets: [], fps: { state: 'off' }, battery: [], reports: { items: [] }, clips: [], convert: { files: [], targets: [], results: [], mb: 5 }, clipQuery: '', clipFound: null, islandTab: 'small', root: 'home', tile: null, hour: [], help: new Set(), guide: 'home', settled: false, history: [], stats: new Map(), page: 'home', view: null, shape: '' };
+const app = { version: '', inventory: null, update: { state: 'checking' }, extras: { state: 'off' }, settings: { games: [] }, widgets: [], fps: { state: 'off' }, battery: [], reports: { items: [] }, clips: [], convert: { files: [], targets: [], results: [], mb: 5 }, send: { files: [], jobs: [], results: [], code: [], nets: [] }, clipQuery: '', clipFound: null, islandTab: 'small', root: 'home', tile: null, hour: [], help: new Set(), guide: 'home', settled: false, history: [], stats: new Map(), page: 'home', view: null, shape: '' };
 const send = m => host?.postMessage(m);
 const A = 'var(--a)', B = 'var(--b)';
 const paths = {
@@ -21,6 +21,7 @@ const paths = {
   board: 'M4 4h16v16H4zM8 8h5v5H8zM16 8v5M8 16h3M14 16h3',
   grid: 'M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z',
   back: 'M15 5l-7 7 7 7',
+  qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM7 7h.1M17 7h.1M7 17h.1M14 14h2.5v2.5H14zM20 14v2.5M14 20h2.5M20 20h-.1',
   mini: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM13.5 8.5h4.5v4h-4.5z',
   island: 'M3 5h18M3 5v13a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V5M8.5 5v1.5A1.5 1.5 0 0 0 10 8h4a1.5 1.5 0 0 0 1.5-1.5V5',
 };
@@ -149,6 +150,7 @@ const apps = {
     return [c === undefined ? `İşlemci ${pct(x.cpu.load)}` : `İşlemci ${fmt(c)}°`, g === undefined ? `bellek ${pct(x.mem.used / x.mem.total * 100)}` : `ekran kartı ${fmt(g)}°`].join(', ');
   } },
   convert: { name: 'Dönüştür', icon: 'swap', live: () => app.convert.busy ? 'Dönüştürülüyor…' : app.convert.files.length ? `${app.convert.files.length} dosya bekliyor` : 'Dosyanı buraya bırak' },
+  send: { name: 'QR Transfer', icon: 'qr', live: () => { const q = app.send, j = q.jobs[0]; return j ? `${j.incoming ? 'Telefondan geliyor' : 'Telefona gidiyor'}, ${pct(100 * j.done / Math.max(1, j.size))}` : q.on ? q.phones ? 'Telefon bağlı' : 'QR kod açık' : 'Telefonla dosya alıp gönder'; } },
   clip: { name: 'Pano', icon: 'clip', key: 'clip', label: 'Pano geçmişi', live: () => !app.settings.clip ? 'Kopyaladıklarını saklar' : app.settings.clipPaused ? 'Duraklatıldı' : app.clips.length ? app.clips.reduce((a, b) => b.time > a.time ? b : a).text.replace(/\s+/g, ' ') : 'Henüz bir şey kopyalanmadı' },
   game: { name: 'Oyun', icon: 'game', key: 'report', label: 'Oyun raporu', live: () => { const r = app.reports.items[0]; return app.reports.active ? `${app.reports.active} açık` : r ? `${r.game}, ${duration(r.seconds)}` : app.settings.report ? 'Oyun bekleniyor' : 'Oyundan sonra özet çıkarır'; } },
   mini: { name: 'Mini pencere', icon: 'mini', key: 'mini', label: 'Mini pencere', live: () => app.settings.mini ? `${app.settings.miniItems?.length || 0} değer gösteriyor` : 'Hep üstte duran küçük gösterge' },
@@ -162,7 +164,7 @@ const cpuChart = () => chart('Kullanım', [{ color: A, get: p => p.cpu.load }], 
 
 const pages = {
   home: { name: 'Genel bakış', build(x0) {
-    const big = h('h1'), line = h('p', { role: 'status' }), pills = h('div', { class: 'pills' });
+    const big = h('h1'), line = h('p', { role: 'status' }), clock = h('time'), day = h('p'), pills = h('div', { class: 'pills' });
     const c = known(x0), heat = chart(c ? 'Sıcaklık' : 'İşlemci kullanımı', !c ? [{ name: 'İşlemci', color: A, get: p => p.load }] : [cpuTemp(x0) !== undefined && { name: 'İşlemci', color: A, get: p => p.cpu }, gpu.temp(gpuOf(x0)) !== undefined && { name: 'Ekran kartı', color: B, get: p => p.gpu }].filter(Boolean), { fit: 24, area: true, format: c ? v => v === undefined ? '–' : fmt(v) + '°' : pct });
     heat.el.querySelector('.chart').addEventListener('click', () => document.getElementById('w-hw').click());
     const mem = h('div', { class: 'big' }), memBar = h('i'), memFree = h('p'), vols = x0.volumes.slice(0, 3).map(v => meter(v.letter));
@@ -170,12 +172,14 @@ const pages = {
     const foot = k => { const p = h('p'); return [p, tile(k, k, apps[k].name, '', icon(apps[k].icon), h('div', { class: 'foot' }, h('h2', {}, apps[k].name), p))]; };
     const [conv, convTile] = foot('convert'), [clip, clipTile] = foot('clip');
     let shown = null;
-    return { el: [h('div', { class: 'hero' }, h('div', {}, big, line), pills),
+    return { el: [h('div', { class: 'hero' }, h('div', {}, big, line), h('div', { class: 'side' }, h('div', { class: 'now' }, clock, day), pills)),
       h('div', { class: 'tiles' }, tile('hw', 'hw', 'Donanım', 'heat', heat.el),
         tile('mem', 'mem', 'Bellek', '', h('h2', {}, 'Bellek'), mem, h('span', { class: 'bar' }, memBar), memFree),
         tile('disk', 'disk', 'Diskler', '', h('h2', {}, more > 0 ? `Diskler, ${more} tane daha` : 'Diskler'), h('div', { class: 'drives' }, vols.map(q => q.el))), convTile, clipTile)],
       set(x, hist) {
         const all = concerns(x, hist), t = cpuTemp(x), g = gpu.temp(gpuOf(x)), m = x.mem.used / x.mem.total * 100;
+        const now = app.clock?.() || new Date();
+        text(clock, now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })); text(day, now.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' }));
         text(big, t !== undefined ? fmt(t) + '°' : g !== undefined ? fmt(g) + '°' : pct(x.cpu.load));
         text(line, t !== undefined ? `İşlemci ${heatWord(t, 65, 80, 92)}` + (g === undefined ? '' : `, ekran kartı ${fmt(g)} derece`) : g !== undefined ? `Ekran kartı ${heatWord(g, 60, 70, 84)}, işlemci kullanımı ${pct(x.cpu.load)}` : 'İşlemci kullanımı');
         const key = JSON.stringify(all.map(q => [q.id, q.text]));
@@ -333,6 +337,38 @@ const pages = {
       h('div', { class: 'quiet' }, h('p', {}, 'E-imza dönüştürülen kopyaya geçmez. Oluşan UDF dosyasını göndermeden önce UYAP Editör’de kontrol et.'),
         h('p', {}, 'Kayıt klasörü: ', h('span', { class: 'path' }, c.folder || ''), ' ', h('button', { class: 'link', id: 'conv-open-folder', onclick: () => send('conv-folder-open') }, 'Aç'), ' ', h('button', { class: 'link', id: 'conv-folder', onclick: () => send('conv-folder') }, 'Değiştir')))].flat(), set() {} };
   } },
+  send: { build() {
+    const q = app.send, code = h('span', { class: 'code' }), life = h('i'), state = h('p', { class: 'state', role: 'status' }), jobs = h('div', { class: 'jobs' });
+    const nets = q.nets.length > 1 ? h('label', { class: 'limit' }, 'Ağ', h('select', { id: 'send-net', onchange: e => send('send-net:' + e.target.value) }, q.nets.map(n => h('option', { value: n.id, selected: n.id === q.net }, n.name)))) : null;
+    let drawn;
+    return { el: [title('Telefonun kamerasıyla QR’ı okut. Açılan sayfadan dosya indirir ya da bilgisayara dosya gönderirsin, telefona uygulama kurman gerekmez.'),
+      h('div', { class: 'transfer' },
+        h('div', { class: 'qrside' }, q.on ? [h('button', { class: 'qr', id: 'send-new', title: 'Yeni kod üret', 'aria-label': 'QR kod. Yeni kod üretmek için bas', onclick: () => send('send-new') }, code), h('span', { class: 'bar life' }, life), state,
+            h('p', { class: 'info' }, 'Kod 30 saniyede bir yenilenir. Hemen yenilemek için üstüne bas.'), nets, h('button', { class: 'btn', id: 'send-off', onclick: () => send('send-off') }, 'Bitir')]
+          : [h('div', { class: 'qr off' }, icon('qr')), h('button', { class: 'btn main big', id: 'send-on', disabled: q.waiting, onclick: () => send('send-on') }, q.waiting ? 'İzin bekleniyor…' : 'QR göster'), q.notice || q.allowed ? null : h('p', { class: 'info' }, 'İlk kullanımda Windows bir kez yönetici izni ister.')],
+          q.notice ? h('p', { class: 'note', role: 'status' }, q.notice) : null),
+        h('div', { class: 'flow' }, h('button', { class: 'drop' + (q.files.length ? ' small' : ''), id: 'send-pick', onclick: () => send('send-pick') }, h('strong', {}, q.files.length ? 'Dosya ekle' : 'Telefona gidecek dosyayı buraya bırak'), h('span', {}, q.files.length ? 'Bırak ya da tıkla' : 'ya da tıklayıp seç')),
+          q.files.length ? [h('div', { class: 'head' }, h('h2', {}, 'Telefona gidecekler'), h('button', { class: 'btn', id: 'send-clear', onclick: () => send('send-clear') }, 'Listeyi boşalt')),
+            h('ol', { class: 'files' }, q.files.map((f, i) => h('li', {}, h('span', {}, f.name, h('small', { class: f.sent ? 'ok' : null }, f.sent ? 'Telefona indi' : bytes(f.size))), h('div', { class: 'mini' }, h('button', { class: 'btn', id: 'sx-' + i, 'aria-label': `${f.name} çıkar`, onclick: () => send('send-remove:' + i) }, 'Çıkar')))))] : null,
+          jobs,
+          q.results.length ? [h('h2', {}, 'Telefondan gelenler'), h('div', { class: 'clips' }, q.results.map(r => h('div', { class: 'clip result' }, h('div', { class: 'body' }, h('strong', {}, r.name), h('small', {}, `${bytes(r.size)}, ${clipTime(r.time)}`)),
+            h('div', { class: 'side' }, h('div', { class: 'mini' }, h('button', { class: 'btn', id: 'so-' + r.id, onclick: () => send('send-open:' + r.id) }, 'Aç'), h('button', { class: 'btn', id: 'ss-' + r.id, onclick: () => send('send-show:' + r.id) }, 'Klasörde göster'))))))] : null)),
+      h('div', { class: 'quiet' }, h('p', {}, 'Telefon ve bilgisayar aynı ağda olmalı, dosyalar internete çıkmaz. Müvekkil belgelerini kafe ya da otel ağında aktarma.'),
+        h('p', {}, 'Gelenlerin klasörü: ', h('span', { class: 'path' }, q.folder || ''), ' ', h('button', { class: 'link', id: 'send-folder', onclick: () => send('send-folder') }, 'Aç')))],
+      set() {
+        const now = app.send, key = now.code.join('');
+        if (now.on && key !== drawn) {
+          drawn = key; const n = now.code.length;
+          code.replaceChildren(s('svg', { viewBox: `0 0 ${n} ${n}`, 'shape-rendering': 'crispEdges', 'aria-hidden': 'true' }, s('path', { d: now.code.map((r, y) => [...r].map((c, x) => c === '1' ? `M${x} ${y}h1v1h-1z` : '').join('')).join('') })));
+          const left = Math.max(0, now.left - (Date.now() - now.at));
+          life.getAnimations().forEach(a => a.cancel()); life.animate([{ width: 100 * left / now.life + '%' }, { width: '0%' }], { duration: left, fill: 'forwards' });
+        }
+        text(state, now.phones ? now.phones > 1 ? `${now.phones} telefon bağlı` : 'Telefon bağlı' : 'Telefon bekleniyor');
+        const live = now.jobs.map(j => j.name + j.incoming).join('|');
+        if (jobs.dataset.live !== live) { jobs.dataset.live = live; jobs.replaceChildren(...now.jobs.map(j => h('div', { class: 'job' }, h('p', {}, `${j.incoming ? 'Telefondan geliyor' : 'Telefona gidiyor'}: ${j.name}`), h('small'), h('div', { class: 'progress' }, h('i'))))); }
+        now.jobs.forEach((j, i) => { const el = jobs.children[i]; text(el.querySelector('small'), `${bytes(j.done)} / ${bytes(j.size)}`); el.querySelector('i').style.width = Math.min(100, 100 * j.done / Math.max(1, j.size)) + '%'; });
+      } };
+  } },
   clip: { build() {
     const { clip, clipPaused, tray, clipDays } = app.settings;
     const days = h('select', { id: 'clip-days', onchange: e => send('clip-days:' + e.target.value) }, [[1, '1 gün'], [3, '3 gün'], [7, '7 gün'], [30, '30 gün']].map(([d, n]) => h('option', { value: d, selected: d === clipDays }, n)));
@@ -402,13 +438,14 @@ function convRow(r) {
   return h('div', { class: 'clip result' }, h('div', { class: 'body' }, h('strong', { class: r.error ? 'bad' : null }, r.error ? r.source : r.name), h('small', {}, r.error || [r.source, r.note].filter(Boolean).join('. '))),
     r.error ? null : h('div', { class: 'side' }, h('div', { class: 'mini' }, h('button', { class: 'btn', id: 'o-' + r.id, onclick: () => send('conv-open:' + r.id) }, 'Aç'), h('button', { class: 'btn', id: 's-' + r.id, onclick: () => send('conv-show:' + r.id) }, 'Klasörde göster'))));
 }
-// Dosya pencerenin neresine bırakılırsa bırakılsın Dönüştür sayfasına eklenir.
+// Dosya QR Transfer sayfasına ya da onun kutusuna bırakılırsa telefona gider, başka her yerde Dönüştür'e eklenir.
 let dragging = 0;
+const toPhone = e => app.page === 'send' || !!e.target.closest?.('#tile-send');
 const hasFiles = e => e.dataTransfer?.types.includes('Files');
-addEventListener('dragenter', e => { if (hasFiles(e)) { dragging++; if (app.page !== 'convert') { const el = document.getElementById('tile-convert'); if (el) grow('convert', el); else open('convert'); }; document.body.classList.add('dropping'); } });
+addEventListener('dragenter', e => { if (hasFiles(e)) { dragging++; if (!['convert', 'send', 'apps'].includes(app.page)) { const el = document.getElementById('tile-convert'); if (el) grow('convert', el); else open('convert'); }; document.body.classList.add('dropping'); } });
 addEventListener('dragleave', e => { if (hasFiles(e) && --dragging <= 0) { dragging = 0; document.body.classList.remove('dropping'); } });
 addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = hasFiles(e) ? 'copy' : 'none'; });
-addEventListener('drop', e => { e.preventDefault(); dragging = 0; document.body.classList.remove('dropping'); if (e.dataTransfer.files.length) host?.postMessageWithAdditionalObjects('conv-drop', e.dataTransfer.files); });
+addEventListener('drop', e => { e.preventDefault(); dragging = 0; document.body.classList.remove('dropping'); if (!e.dataTransfer.files.length) return; const k = toPhone(e) ? 'send' : 'convert'; host?.postMessageWithAdditionalObjects(k === 'send' ? 'send-drop' : 'conv-drop', e.dataTransfer.files); if (app.page === 'apps') grow(k, document.getElementById('tile-' + k)); });
 function clipRow(c) {
   return h('div', { class: 'clip' },
     h('button', { class: 'body', id: 'c-' + c.id, title: 'Kopyala', onclick: () => send('clip-copy:' + c.id) },
@@ -440,7 +477,7 @@ function toggle(key, name, info, more) {
 const redraw = () => { app.view = null; draw(); };
 // Her parça bir satır: solda adı, sağında seçenekleri. Başlıkta yazan, seçenekte tekrar edilmez.
 function itemPicker(list, chosen, max) {
-  const names = { tool: 'Araçlar', fps: 'Oyun', cpu: 'İşlemci', gpu: 'Ekran kartı', mem: 'Bellek', board: 'Anakart', net: 'İnternet', disk: 'Disk sıcaklığı', fan: 'Fanlar', bat: 'Piller' };
+  const names = { tool: 'Araçlar', time: 'Saat ve tarih', fps: 'Oyun', cpu: 'İşlemci', gpu: 'Ekran kartı', mem: 'Bellek', board: 'Anakart', net: 'İnternet', disk: 'Disk sıcaklığı', fan: 'Fanlar', bat: 'Piller' };
   const spun = w => !w.key.startsWith('fan:') || chosen.includes(w.key) || app.stats.get('fr' + w.key.slice(4))?.max > 0; // boş kanallar görünmesin
   const all = app.widgets.filter(w => (w.group !== 'tool' || list !== 'small') && spun(w)), groups = new Map(), m = app.history.at(-1)?.mem;
   for (const w of all) groups.set(w.group, [...(groups.get(w.group) || []), w]);
@@ -608,6 +645,7 @@ function shapeOf(x) {
   if (['mini', 'island'].includes(app.page)) base.push(app.settings, app.widgets, app.fps, x.fans?.rpm.filter(Boolean).length);
   if (app.page === 'clip') base.push(app.settings.clip, app.settings.clipPaused, app.settings.tray, app.settings.clipDays);
   if (app.page === 'convert') base.push({ ...app.convert, mb: 0 }); // sınır değişince sayfa kurulmaz, yoksa o sırada basılan düğme boşa gider
+  if (app.page === 'send') { const q = app.send; base.push(q.on, q.waiting, q.notice, q.files, q.results, q.nets, q.net); }
   if (app.page === 'game') base.push(app.reports, app.settings.report, app.settings.games);
   if (app.page === 'sensors') base.push(flatten(x).map(q => q.id));
   return JSON.stringify(base);
@@ -647,6 +685,7 @@ function receive(m) {
   else if (m.type === 'clipFound') { if (m.query === app.clipQuery) { app.clipFound = new Set(m.ids); if (app.page === 'clip') draw(); } }
   else if (m.type === 'clipCopied') clipCopied(m);
   else if (m.type === 'convert') { app.convert = m; if (['convert', 'home', 'apps'].includes(app.page)) draw(); }
+  else if (m.type === 'send') { app.send = m; m.at = Date.now(); if (['send', 'home', 'apps'].includes(app.page)) draw(); }
   else if (m.type === 'extras') { app.extras = m; draw(); }
   else if (m.type === 'update') { app.update = m; banner(); if (app.page === 'settings') draw(); }
 }

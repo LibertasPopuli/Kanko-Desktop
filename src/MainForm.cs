@@ -5,6 +5,7 @@ using System.Text.Json;
 using Kanko.Clip;
 using Kanko.Documents;
 using Kanko.Sensors;
+using Kanko.Transfer;
 using Kanko.Widgets;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -20,7 +21,7 @@ sealed class MainForm : Form
     readonly Updater _updater;
     readonly ExtraSensors _extra;
     readonly GameTracker _games;
-    readonly NotifyIcon _tray = new() { Text = "Kanko PC Hardware" };
+    readonly NotifyIcon _tray = new() { Text = "Kanko Desktop" };
     readonly EventWaitHandle _showSignal;
     readonly AutoResetEvent _batteryNow = new(false);
     readonly string? _smoke;
@@ -28,6 +29,7 @@ sealed class MainForm : Form
     readonly ConcurrentDictionary<string, string> _state = new();
     readonly ClipStore _clips;
     readonly ConvertDesk _desk;
+    readonly TransferDesk _send;
     // Office gibi programlar tek kopyada birkaç bildirim gönderir; son bildirimden biraz sonra bir kez okunur.
     readonly System.Windows.Forms.Timer _clipTimer = new() { Interval = 120 };
     int _clipTries;
@@ -49,9 +51,10 @@ sealed class MainForm : Form
         _updater = new(s => Post(s.Type, s), _extra.Stop);
         _clips = new(_smoke is null ? Path.Combine(Settings.DataFolder, "pano") : smoke + ".pano", OnClips);
         _desk = new(_settings, PrintPdf, OnConvert);
+        _send = new(_settings, Ui, OnSend, OnArrived);
         _clipTimer.Tick += (_, _) => { _clipTimer.Stop(); if (!_clips.Capture() && ++_clipTries < 8) _clipTimer.Start(); };
         _games = new(Path.Combine(Settings.DataFolder, "reports.json"), OnGame);
-        Text = "Kanko PC Hardware";
+        Text = "Kanko Desktop";
         Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "app.ico"));
         BackColor = _web.DefaultBackgroundColor = Sky.Now().Top;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -85,13 +88,15 @@ sealed class MainForm : Form
 
     void Begin()
     {
-        if (_smoke is not null) { _settings.FirstRun = false; _settings.SeenVersion = Version; _settings.Mini = _settings.Island = _settings.Report = true; _settings.IslandHideFullscreen = false; _settings.IslandSmall = ["cpuLoad", "mem", "fps"]; _settings.Clip = true; _settings.ClipPaused = false; _settings.Pages = [new("genel", "Genel", [.. _settings.IslandBig, "fps", "cpuClock", "memGb", "free:C:", "netUp"])]; _settings.ClipPageAdded = false; _settings.ConvertFolder = Path.Combine(Path.GetDirectoryName(_smoke)!, "donusen"); _settings.MiniItems = [.. _settings.MiniItems, "clip", "convert"]; _ = SmokeAsync(_smoke); }
+        if (_smoke is not null) { _settings.FirstRun = false; _settings.SeenVersion = Version; _settings.Mini = _settings.Island = _settings.Report = true; _settings.IslandHideFullscreen = false; _settings.IslandSmall = ["cpuLoad", "mem", "fps"]; _settings.Clip = true; _settings.ClipPaused = false; _settings.Pages = [new("genel", "Genel", [.. _settings.IslandBig, "fps", "cpuClock", "memGb", "free:C:", "netUp", "time", "date"])]; _settings.ClipPageAdded = false; _settings.SendPageAdded = true; Folders.Root = Path.Combine(Path.GetDirectoryName(_smoke)!, "Kanko Desktop"); _settings.ConvertFolder = null; _settings.MiniItems = [.. _settings.MiniItems, "time", "date", "clip", "convert"]; _ = SmokeAsync(_smoke); }
         PostApp();
         ApplySettings();
         PostReports();
         _clips.Expire(_settings.ClipDays);
         OnClips();
         OnConvert();
+        OnSend();
+        if (_smoke is null) _ = Task.Run(() => { ShellIcon.Refresh(); Folders.RemoveOldIfEmpty(); });
         new Thread(SensorLoop) { IsBackground = true, Name = "Sensors" }.Start();
         new Thread(BatteryLoop) { IsBackground = true, Name = "Batteries" }.Start();
         _ = Task.Run(() => { _devices = Inventory.Collect(); Post("inventory", new { type = "inventory", devices = _devices }); });
@@ -127,6 +132,7 @@ sealed class MainForm : Form
         _clipTimer.Stop();
         if (_clipListening) RemoveClipboardFormatListener(Handle);
         _clips.Dispose();
+        _send.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
         _extra.Stop();
@@ -207,7 +213,7 @@ sealed class MainForm : Form
             case "clip-days" when parts.Length == 2 && int.TryParse(parts[1], out var days) && days is >= 1 and <= 365: _settings.ClipDays = days; _clips.Expire(days); ApplySettings(); break;
             case "clip-find": { var q = message.Split(':', 2)[^1]; Post("clipFound", new { type = "clipFound", query = q, ids = _clips.Find(q) }); break; }
             case "conv-drop": _desk.Add((objects ?? []).OfType<CoreWebView2File>().Select(f => f.Path).Where(p => p.Length > 0)); break;
-            case "conv-pick": PickFiles(this); break;
+            case "conv-pick": PickFiles(this, false); break;
             case "conv-clear": _desk.Clear(); break;
             case "conv-remove" when parts.Length == 2 && int.TryParse(parts[1], out var at): _desk.Remove(at); break;
             case "conv-up" when parts.Length == 2 && int.TryParse(parts[1], out var up): _desk.Up(up); break;
@@ -220,6 +226,17 @@ sealed class MainForm : Form
                 if (double.TryParse(parts[1].Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture, out var mb) && mb is >= 0.1 and <= 500) { _settings.ConvertMb = Math.Round(mb, 2); _settings.Save(); }
                 OnConvert();
                 break;
+            case "send-drop": _send.Add((objects ?? []).OfType<CoreWebView2File>().Select(f => f.Path).Where(p => p.Length > 0)); break;
+            case "send-pick": PickFiles(this, true); break;
+            case "send-on": _ = _send.Start(); break;
+            case "send-off": _send.Stop(); break;
+            case "send-new": _send.Renew(); break;
+            case "send-clear": _send.Clear(); break;
+            case "send-remove" when parts.Length == 2 && int.TryParse(parts[1], out var gone): _send.Remove(gone); break;
+            case "send-open" when parts.Length == 2: _send.Open(parts[1]); break;
+            case "send-show" when parts.Length == 2: _send.Show(parts[1]); break;
+            case "send-folder": _send.OpenFolder(); break;
+            case "send-net": _send.Use(message.Split(':', 2)[^1]); break;
             case "extras-off": _extra.Disable(); break;
             case "install": _ = _updater.InstallAsync(); break;
             case "repo": Process.Start(new ProcessStartInfo(Updater.Repo) { UseShellExecute = true }); break;
@@ -297,7 +314,7 @@ sealed class MainForm : Form
         ListenClipboard(_settings.Clip && !_settings.ClipPaused);
         if (_settings.Mini && _mini is null)
         {
-            _mini = new MiniWindow(_settings, _clips, _desk, () => PickFiles(null), ShowMain, () => Set("mini", false));
+            _mini = new MiniWindow(_settings, _clips, _desk, _send, p => PickFiles(null, p), ShowMain, () => Set("mini", false));
             _mini.Show();
         }
         else if (!_settings.Mini && _mini is not null)
@@ -307,7 +324,7 @@ sealed class MainForm : Form
         }
         if (_settings.Island && _island is null)
         {
-            _island = new Island(_settings, _clips, _desk, () => PickFiles(null), ShowMain, () => Set("island", false));
+            _island = new Island(_settings, _clips, _desk, _send, p => PickFiles(null, p), ShowMain, () => Set("island", false));
             _island.Show();
         }
         else if (!_settings.Island && _island is not null)
@@ -349,15 +366,30 @@ sealed class MainForm : Form
         _island?.Redraw();
     }
 
-    /// <summary>Adadan ya da mini pencereden çağrılınca sahibi yoktur; pencere arkada kalmasın diye görünmez bir üst pencere kullanılır.</summary>
-    void PickFiles(Form? owner)
+    void OnSend()
     {
-        if (_desk.Busy) return;
-        using var dialog = new OpenFileDialog { Title = "Dönüştürülecek dosyaları seç", Filter = Converter.Filter, Multiselect = true };
+        Post("send", _send.State);
+        _mini?.Redraw();
+        _island?.Redraw();
+    }
+
+    /// <summary>Telefondan dosya geldi. Pencere öndeyse zaten görünüyor, bildirim yalnızca arkadayken çıkar.</summary>
+    void OnArrived(List<Arrival> files)
+    {
+        if (_quitting || !_settings.Tray || Form.ActiveForm == this) return;
+        _tray.ShowBalloonTip(6000, files.Count == 1 ? "Telefondan dosya geldi" : $"Telefondan {files.Count} dosya geldi", files.Count == 1 ? Path.GetFileName(files[0].Path) : "QR Transfer klasörüne kaydedildi.", ToolTipIcon.None);
+    }
+
+    /// <summary>Adadan ya da mini pencereden çağrılınca sahibi yoktur; pencere arkada kalmasın diye görünmez bir üst pencere kullanılır.</summary>
+    void PickFiles(Form? owner, bool toPhone)
+    {
+        if (!toPhone && _desk.Busy) return;
+        using var dialog = new OpenFileDialog { Title = toPhone ? "Telefona gönderilecek dosyaları seç" : "Dönüştürülecek dosyaları seç", Filter = toPhone ? "Bütün dosyalar|*.*" : Converter.Filter, Multiselect = true };
         using var top = owner is null ? new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.CenterScreen, Size = new Size(1, 1), Opacity = 0, TopMost = true } : null;
         top?.Show();
         top?.Activate();
-        if (dialog.ShowDialog(owner ?? top) == DialogResult.OK) _desk.Add(dialog.FileNames);
+        if (dialog.ShowDialog(owner ?? top) != DialogResult.OK) return;
+        if (toPhone) _send.Add(dialog.FileNames); else _desk.Add(dialog.FileNames);
     }
 
     void PickFolder()
@@ -418,7 +450,7 @@ sealed class MainForm : Form
                 var catalog = WidgetData.Catalog(sample, key, _batteries, _settings.FanName);
                 PostCatalog(catalog);
                 var (mini, small) = (WidgetData.Cells(catalog, _settings.MiniItems), WidgetData.Cells(catalog, _settings.IslandSmall));
-                var pages = _settings.Pages.Select(p => new PageView(p.Id, p.Name, WidgetData.Cells(catalog, p.Items), p.Items.Contains(WidgetData.Clip), p.Items.Contains(WidgetData.Convert))).ToList();
+                var pages = _settings.Pages.Select(p => new PageView(p.Id, p.Name, WidgetData.Cells(catalog, p.Items), p.Items.Contains(WidgetData.Clip), p.Items.Contains(WidgetData.Convert), p.Items.Contains(WidgetData.Send))).ToList();
                 var changed = _layoutChanged;
                 _layoutChanged = false;
                 var now = tick;
@@ -443,7 +475,7 @@ sealed class MainForm : Form
     // Ayarlar sayfası seçilebilir değerlerin listesini buradan alır; yalnızca liste değişince gönderilir.
     void PostCatalog(List<WidgetItem> catalog)
     {
-        var items = catalog.Select(i => new { i.Key, i.Name, i.Sensors, group = i.Group.StartsWith("vol:") ? i.Group : i.Group.Split(':')[0] }).ToList();
+        var items = catalog.Select(i => new { i.Key, i.Name, i.Sensors, group = i.Group == "date" ? "time" : i.Group.StartsWith("vol:") ? i.Group : i.Group.Split(':')[0] }).ToList();
         var json = JsonSerializer.Serialize(items, Program.Json);
         if (json == _catalog) return;
         _catalog = json;
@@ -461,7 +493,7 @@ sealed class MainForm : Form
     static readonly long Epoch = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - Environment.TickCount64;
 
     static string TrayText(KeyValues v) =>
-        "Kanko PC Hardware" + (v.GpuTemp is { } g ? $"\nEkran kartı {g:0} °C" : "") + (v.CpuTemp is { } c ? $"\nİşlemci {c:0} °C" : $"\nİşlemci %{v.CpuLoad:0}");
+        "Kanko Desktop" + (v.GpuTemp is { } g ? $"\nEkran kartı {g:0} °C" : "") + (v.CpuTemp is { } c ? $"\nİşlemci {c:0} °C" : $"\nİşlemci %{v.CpuLoad:0}");
 
     void BatteryLoop()
     {
@@ -545,7 +577,7 @@ sealed class MainForm : Form
         welcome += await Visit("app.first = true; welcome()") + await Visit("document.getElementById('w-first').click()", "kilavuz.png");
         File.WriteAllText(file + ".karsilama.txt", welcome);
         var text = await Visit("open('home')", "ana.png") + await Visit("open('hw')", "donanim.png") + await Visit("open('cpu')") + await Visit("open('sensors')");
-        foreach (var page in new[] { "apps", "battery", "game", "clip", "convert", "mini", "island", "settings" }) text += await Visit($"open('{page}')", page is "apps" or "island" ? page + ".png" : null);
+        foreach (var page in new[] { "apps", "battery", "game", "clip", "convert", "send", "mini", "island", "settings" }) text += await Visit($"open('{page}')", page is "apps" or "island" ? page + ".png" : null);
         // Kutu büyüyüp yerine dönmeli.
         text += "\nBUYUME=" + await Visit("open('apps'); document.getElementById('w-hw').click()") + await Visit("document.getElementById('back').click()");
         text += "\nYERINDE=" + await _web.CoreWebView2.ExecuteScriptAsync("app.page + ' ' + document.querySelectorAll('.ghost').length");
@@ -562,6 +594,7 @@ sealed class MainForm : Form
         await Task.Delay(1500);
         await Shot("pano-sayfasi.png");
         if (_island is not null) File.WriteAllText(file + ".donusum.txt", "DONUSUM: " + await ConvertTest(_island, Path.GetDirectoryName(file)!));
+        if (_island is not null) { File.WriteAllText(file + ".qr.txt", "QR: " + await TransferTest(_island, Path.GetDirectoryName(file)!)); await Shot("qr-sayfasi.png"); }
         Quit();
     }
 
@@ -678,6 +711,44 @@ sealed class MainForm : Form
         using var full = new MemoryStream();
         await _web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, full);
         Small(Image.FromStream(full), .66f, "donustur-sayfasi.png");
+        return log;
+    }
+
+    /// <summary>Otomatik test: adadaki düğmeyle QR'ı açar, telefon gibi bağlanıp iki yönde dosya aktarır.</summary>
+    async Task<string> TransferTest(Island island, string folder)
+    {
+        void Save(Overlay? o, string name) { o?.Redraw(); o?.LastFrame?.Save(Path.Combine(folder, name)); }
+        var before = Firewall.Allowed();
+        _settings.AddPage("QR Transfer", WidgetData.Send);
+        _settings.MiniItems = ["time", "date", "cpuLoad", WidgetData.Send];
+        ApplySettings();
+        island.ForceOpen = true;
+        await Task.Delay(1500);
+        island.ShowPage(_settings.Pages.Count - 1);
+        await Task.Delay(1200);
+        Save(island, "ada-qr-kapali.png");
+        Cursor.Position = island.HitCenter("send-on");
+        await Task.Delay(200);
+        mouse_event(0x0002, 0, 0, 0, 0); mouse_event(0x0004, 0, 0, 0, 0);
+        for (var i = 0; i < 300 && !_send.On; i++) await Task.Delay(100);
+        if (!_send.On) return $"acildi=False {_send.Notice}";
+        await Task.Delay(300);
+        Save(island, "ada-qr.png");
+        Save(_mini, "mini-qr.png");
+        var url = _send.Url!;
+        var file = Path.Combine(folder, "dilekçe örneği.udf");
+        _send.Add([file]);
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        var root = (await http.GetAsync(url)).RequestMessage!.RequestUri!;
+        using var list = JsonDocument.Parse(await http.GetStringAsync(new Uri(root, "list")));
+        var got = await http.GetByteArrayAsync(new Uri(root, "f/" + list.RootElement.GetProperty("files")[0].GetProperty("id").GetString()));
+        var sent = await http.PostAsync(new Uri(root, "up?name=" + Uri.EscapeDataString("Şikâyet dilekçesi.pdf")), new ByteArrayContent(new byte[300_000]));
+        await Task.Delay(600);
+        var arrived = sent.IsSuccessStatusCode && File.Exists(Path.Combine(folder, "Kanko Desktop", "QR Transfer", "Şikâyet dilekçesi.pdf")) && _send.Results.Count == 1;
+        Save(island, "ada-qr-geldi.png");
+        await _web.CoreWebView2.ExecuteScriptAsync("open('send')");
+        await Task.Delay(1500);
+        var log = $"oncekiIzin={before} izin={Firewall.Allowed()} acildi=True kod={(await _web.CoreWebView2.ExecuteScriptAsync("!!document.querySelector('.code path')"))} indirdi={got.SequenceEqual(File.ReadAllBytes(file)) && _send.Sent(file)} geldi={arrived} adres={url}";
         return log;
     }
 

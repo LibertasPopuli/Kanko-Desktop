@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace Kanko.Documents;
@@ -22,7 +21,7 @@ sealed class ConvertDesk(Settings settings, Func<string, Task<byte[]>> printPdf,
     public (int Ok, int Failed)? Last { get; private set; }
 
     public double Megabytes => settings.ConvertMb;
-    public string Folder => settings.ConvertFolder is { Length: > 0 } f ? f : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Kanko Dönüştürülenler");
+    public string Folder => settings.ConvertFolder is { Length: > 0 } f ? f : Folders.Of(Folders.Converted);
 
     public void Add(IEnumerable<string> paths)
     {
@@ -76,12 +75,11 @@ sealed class ConvertDesk(Settings settings, Func<string, Task<byte[]>> printPdf,
     }
 
     string? Output(string id) => _results.Find(r => r.Id == id).Result?.Output is { } o && Path.Exists(o) ? o : null;
-    void Start(ProcessStartInfo info) { try { Process.Start(info)?.Dispose(); } catch (Exception e) { Log.Error("Dosyayı açma", e); Notice = "Bu dosyayı açacak bir program bulunamadı."; changed(); } }
     /// <summary>Yalnızca kendi ürettiği dosyaları açar.</summary>
-    public void Open(string id) { if (Output(id) is { } o) Start(new(o) { UseShellExecute = true }); else Lost(); }
-    public void Show(string id) { if (Output(id) is { } o) Start(new("explorer.exe", $"/select,\"{o}\"")); else Lost(); }
+    public void Open(string id) { if (Output(id) is not { } o) Lost(); else if (!Folders.Open(o)) { Notice = "Bu dosyayı açacak bir program bulunamadı."; changed(); } }
+    public void Show(string id) { if (Output(id) is { } o) Folders.Show(o); else Lost(); }
     void Lost() { Notice = "Dosya artık yerinde değil."; changed(); }
-    public void OpenFolder() => Start(new(Log.Try("Klasör", Folder, () => Directory.CreateDirectory(Folder).FullName)) { UseShellExecute = true });
+    public void OpenFolder() => Folders.Open(Log.Try("Klasör", Folder, () => Directory.CreateDirectory(Folder).FullName));
 
     public object State => new
     {

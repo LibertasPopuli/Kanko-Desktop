@@ -1,5 +1,6 @@
 using Kanko.Clip;
 using Kanko.Documents;
+using Kanko.Transfer;
 
 namespace Kanko.Widgets;
 
@@ -14,11 +15,11 @@ sealed class MiniWindow : Overlay
     bool _dragging;
     float _width;
 
-    public MiniWindow(Settings settings, ClipStore clips, ConvertDesk desk, Action pick, Action openMain, Action close) : base(openMain, close, "Mini pencere")
+    public MiniWindow(Settings settings, ClipStore clips, ConvertDesk desk, TransferDesk send, Action<bool> pick, Action openMain, Action close) : base(openMain, close, "Mini pencere")
     {
         _settings = settings;
         _clips = clips;
-        AcceptFiles(desk, pick);
+        AcceptFiles(desk, send, () => pick(false), () => pick(true));
         var area = Screen.PrimaryScreen!.WorkingArea;
         var fallback = new Point(area.Right - 260, area.Top + 16);
         var saved = settings is { MiniX: { } x, MiniY: { } y } ? new Point(x, y) : fallback;
@@ -35,7 +36,8 @@ sealed class MiniWindow : Overlay
     }
 
     bool Converts => _settings.MiniItems.Contains(WidgetData.Convert);
-    protected override bool FilesOver() => Converts;
+    bool Sends => _settings.MiniItems.Contains(WidgetData.Send);
+    protected override bool FilesOver() => Converts || Sends;
 
     public override void Redraw()
     {
@@ -49,20 +51,23 @@ sealed class MiniWindow : Overlay
         List<ClipItem> clips = showClips && _settings.Clip ? [.. _clips.Recent.Take(3), .. _clips.Pinned.Take(3)] : [];
         var note = !showClips || clips.Count > 0 ? null : _settings.Clip ? "Pano boş" : "Pano geçmişi kapalı";
         var extra = Math.Max(clips.Count, note is null ? 0 : 1);
-        var values = extra > 0 || Converts ? _cells.Count : Math.Max(1, _cells.Count);
+        var tools = Converts || Sends;
+        var values = extra > 0 || tools ? _cells.Count : Math.Max(1, _cells.Count);
         using (var g = CreateGraphics())
         {
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            var need = _cells.Count == 0 ? extra > 0 || Converts ? 0 : Measure(g, "Değer seçilmedi", plain) : _cells.Max(c => Math.Min(S(150), Measure(g, c.Label, plain)) + c.Values.Sum(v => gap + Measure(g, v.Value!, bold)));
+            var need = _cells.Count == 0 ? extra > 0 || tools ? 0 : Measure(g, "Değer seçilmedi", plain) : _cells.Max(c => Math.Min(S(150), Measure(g, c.Label, plain)) + c.Values.Sum(v => gap + Measure(g, v.Value!, bold)));
             // Sayılar değiştikçe pencere titremesin: genişlik yalnızca büyür.
-            _width = Math.Max(_width, Math.Max(S(Converts ? 270 : extra > 0 ? 230 : 150), need + S(4) + left - pad) + 2 * pad);
+            _width = Math.Max(_width, Math.Max(S(tools ? 270 : extra > 0 ? 230 : 150), need + S(4) + left - pad) + 2 * pad);
         }
-        var size = new Size((int)MathF.Ceiling(_width), (int)(values * row + S(18) + (extra > 0 ? extra * row + (values > 0 ? S(9) : 0) : 0) + (Converts ? S(ConvertHeight) + (values + extra > 0 ? S(14) : S(8)) : 0)));
+        var top = values * row + (extra > 0 ? extra * row + (values > 0 ? S(9) : 0) : 0); // satırların boyu
+        float convert = Converts ? S(ConvertHeight) + S(12) : 0, send = Sends ? S(SendHeight(true)) + S(12) : 0;
+        var size = new Size((int)MathF.Ceiling(_width), (int)(top + S(18) + convert + send + (tools ? values + extra > 0 ? S(2) : S(-4) : 0)));
         Hits.Clear();
         Render(_at, size, S(20), true, g =>
         {
             DrawGlass(g, size, S(20));
-            if (_cells.Count == 0 && extra == 0 && !Converts) Write(g, "Değer seçilmedi", plain, Soft, pad, S(12));
+            if (_cells.Count == 0 && extra == 0 && !tools) Write(g, "Değer seçilmedi", plain, Soft, pad, S(12));
             for (var i = 0; i < _cells.Count; i++)
             {
                 float y = S(9) + i * row, right = size.Width - pad;
@@ -76,9 +81,11 @@ sealed class MiniWindow : Overlay
                 Icons.Draw(g, _cells[i].Values[0].Group, Soft, pad, y + (row - icon) / 2, icon);
                 Write(g, _cells[i].Label, plain, Soft, left, y + (row - plain.Height) / 2, right - left);
             }
-            if (Converts) DrawConvert(g, new RectangleF(pad, size.Height - S(ConvertHeight) - S(12), size.Width - 2 * pad, S(ConvertHeight)), plain, tiny, 1);
+            var bottom = size.Height - S(12);
+            if (Sends) { DrawSend(g, new RectangleF(pad, bottom - S(SendHeight(true)), size.Width - 2 * pad, S(SendHeight(true))), plain, tiny, 1, true); bottom -= send; }
+            if (Converts) DrawConvert(g, new RectangleF(pad, bottom - S(ConvertHeight), size.Width - 2 * pad, S(ConvertHeight)), plain, tiny, 1);
             if (extra == 0) return;
-            var top = S(9) + values * row;
+            top = S(9) + values * row;
             if (values > 0) { using var line = new Pen(Color.FromArgb(44, 255, 255, 255)); g.DrawLine(line, pad, top + S(4), size.Width - pad, top + S(4)); top += S(9); }
             if (note is not null) Write(g, note, plain, Soft, pad, top + (row - plain.Height) / 2);
             for (var i = 0; i < clips.Count; i++) DrawClip(g, _clips, clips[i], new RectangleF(S(6), top + i * row, size.Width - S(12), row), plain, 1);
