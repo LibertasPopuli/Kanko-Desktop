@@ -55,7 +55,7 @@ jobs:
           $k = Get-Content test/window.png.karsilama.txt -Raw -Encoding utf8
           foreach ($s in 'Bu sürümde yeni','GORULDU=True','tek yerde','Sonraki: Uygulamalar') { if ($k -notmatch $s) { $k; throw "Karşılama ekranlarında yok: $s" } }
           if ($text -cnotmatch '(?m)^Anakart\r?$' -or $text -notmatch 'Sensörler okunuyor') { throw 'Ek sensörler açılmadı' }
-          foreach ($s in 'Tepside çalış','Mini pencere','Tanınan oyunlar','Pilleri göster','Kayıtlar dursun','Kayıt klasörü','QR göster','YERINDE="apps 0"') { if ($text -notmatch $s) { throw "Uygulamalar ya da ayarlarda yok: $s" } }
+          foreach ($s in 'Tepside çalış','Mini pencere','Tanınan oyunlar','Kablosuz cihazları göster','Bilgisayarın pili','3 sa 20 dk','Kayıtlar dursun','Kayıt klasörü','QR göster','YERINDE="apps 0"') { if ($text -notmatch $s) { throw "Uygulamalar ya da ayarlarda yok: $s" } }
           foreach ($s in 'Adada görünenler','Görünenler','Boş alan','Miktar') { if ($text -notmatch $s) { throw "Uygulamalar ya da ayarlarda yok: $s" } }
           $pano = Get-Content test/window.png.pano.txt -Raw -Encoding utf8
           $pano
