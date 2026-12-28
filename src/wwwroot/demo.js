@@ -1,13 +1,16 @@
 'use strict';
 // Uygulama dışında, tarayıcıda arayüzü denemek için uydurma veriler.
-{ const seen = new URLSearchParams(location.search).get('seen'); receive({ type: 'app', version: '1.10.0', first: seen === 'ilk', seen: seen === 'ilk' ? null : seen || '1.10.0' }); }
+{ const seen = new URLSearchParams(location.search).get('seen'); receive({ type: 'app', version: '1.11.0', first: seen === 'ilk', seen: seen === 'ilk' ? null : seen || '1.11.0' }); }
 { const at = new URLSearchParams(location.search).get('saat'); if (at) { const [d, m] = at.split(','); const t = new Date(d); if (m) t.setMinutes(+m); const real = sky.update; sky.update = () => real(t); app.clock = () => t; sky.update(); } } // ?saat=2026-06-21T12:00+03:00 manzarayı o ana kurar
 const demoExtras = !location.search.includes('kapali');
 const G = 2 ** 30, wave = (t, p, a, b) => a + (b - a) * (.5 + .35 * Math.sin(t / p) + .15 * Math.sin(t / p * 3.7));
 const q = (type, name, value) => ({ id: `/gpu/${type}/${name}`, type, name, value });
+// ?pil=prizde | sarj | az, masaüstü için ?pil=yok
+const pil = new URLSearchParams(location.search).get('pil') || 'pilde';
+const demoPower = pil === 'yok' ? null : { percent: { sarj: 58, prizde: 80, az: 14 }[pil] ?? 72, plugged: pil === 'sarj' || pil === 'prizde', charging: pil === 'sarj', minutes: { pilde: 200, az: 26 }[pil] ?? null, watts: { sarj: 45.2, prizde: null }[pil] === undefined ? 14.6 : pil === 'sarj' ? 45.2 : null };
 function fake(i, time) {
   const cores = Array.from({ length: 16 }, (_, c) => ({ id: `0,${c}`, load: wave(i + c * 7, 6 + c % 5, 2, 70), clock: wave(i + c * 3, 9, 3600, 5300) }));
-  return { time, uptimeMs: 19e6 + i * 1000, cpu: { load: wave(i, 11, 8, 62), clock: Math.max(...cores.map(c => c.clock)), cores },
+  return { time, uptimeMs: 19e6 + i * 1000, cpu: { load: wave(i, 11, 8, 62), clock: Math.max(...cores.map(c => c.clock)), cores }, power: demoPower,
     mem: { used: wave(i, 40, 13, 16) * G, total: 31.2 * G, commitUsed: 21 * G, commitTotal: 36 * G },
     gpus: [{ id: '/gpu', name: 'Örnek GeForce RTX', sensors: [q('Temperature', 'GPU Core', wave(i, 30, 48, 74)), q('Temperature', 'GPU Hot Spot', wave(i, 30, 59, 87)), q('Clock', 'GPU Core', wave(i, 14, 900, 1950)), q('Clock', 'GPU Memory', 2375),
       q('Load', 'GPU Core', wave(i, 12, 10, 97)), q('Power', 'GPU Package', wave(i, 13, 40, 205)), q('Voltage', 'GPU Core', wave(i, 14, .75, 1.05)), q('Fan', 'GPU Fan 1', 1420), q('SmallData', 'GPU Memory Used', 4300), q('SmallData', 'GPU Memory Total', 8192)] }],
@@ -34,7 +37,7 @@ else {
   receive({ type: 'widgets', items: [...w('tool', ['clip', 'Pano'], ['convert', 'Dönüştür'], ['send', 'QR Transfer'], ['media', 'Medya']), ...w('time', ['time', 'Saat'], ['date', 'Tarih']), ...w('fps', ['fps', 'FPS']), ...w('cpu', ['cpuTemp', 'Sıcaklık', 1], ['cpuLoad', 'Kullanım'], ['cpuPower', 'Güç', 1], ['cpuClock', 'Hız']),
     ...w('gpu', ['gpuTemp', 'Sıcaklık'], ['gpuLoad', 'Kullanım'], ['gpuPower', 'Güç'], ['vram', 'Bellek'], ['gpuFan', 'Fan']), ...w('mem', ['mem', 'Yüzde'], ['memGb', 'Miktar']),
     ...w('board', ['boardTemp', 'Sıcaklık', 1]), ...w('net', ['netDown', 'İndirme'], ['netUp', 'Yükleme']), ...w('vol:C:', ['vol:C:', 'Doluluk'], ['free:C:', 'Boş alan']), ...w('vol:D:', ['vol:D:', 'Doluluk'], ['free:D:', 'Boş alan']),
-    ...w('disk', ['diskTemp:0', 'C:'], ['diskTemp:1', 'D:']), ...w('fan', ...Array.from({ length: 10 }, (_, i) => ['fan:' + i, { 0: 'Alt sol', 6: 'Arka' }[i] || `Fan ${i + 1}`])), ...w('bat', ['bat:a', 'DeathAdder V3 Pro'], ['bat:b', 'Cloud III Wireless'])] });
+    ...w('disk', ['diskTemp:0', 'C:'], ['diskTemp:1', 'D:']), ...w('fan', ...Array.from({ length: 10 }, (_, i) => ['fan:' + i, { 0: 'Alt sol', 6: 'Arka' }[i] || `Fan ${i + 1}`])), ...w('power', ['pcBat', 'Yüzde'], ['pcBatTime', 'Kalan süre']), ...w('bat', ['bat:a', 'DeathAdder V3 Pro'], ['bat:b', 'Cloud III Wireless'])] });
   const ago = m => Date.now() - m * 6e4;
   receive({ type: 'clips', items: [{ id: '1', kind: 'text', time: ago(2), text: 'Sayın müvekkil,\nduruşma günü 14 Ocak saat 10.30 olarak belirlenmiştir. Belgelerinizi en geç bir hafta önce iletmenizi rica ederim.' }, { id: '2', kind: 'link', time: ago(9), text: 'https://github.com/LibertasPopuli/Kanko-Desktop' },
     { id: '3', kind: 'image', time: ago(30), text: 'Resim 1×1', thumb: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' }, { id: '4', kind: 'text', time: ago(2000), text: 'Saygılarımla,\nAv. Örnek Örnekoğlu', pinned: true }, { id: '5', kind: 'text', time: ago(1600), text: 'uzun'.repeat(120) }] });

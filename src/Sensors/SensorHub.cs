@@ -10,7 +10,7 @@ record DiskSample(int Index, double Read, double Write, double Active, int? Temp
 record VolumeSample(string Letter, string Label, long Used, long Total);
 record NetSample(string Id, string Name, string Device, double Down, double Up, long LinkSpeed);
 record Sample(long Time, long UptimeMs, CpuSample Cpu, MemSample Mem, List<GpuSample> Gpus, List<DiskSample> Disks,
-    List<VolumeSample> Volumes, List<NetSample> Net, FanSample? Fans, List<HwSample>? Extra);
+    List<VolumeSample> Volumes, List<NetSample> Net, FanSample? Fans, List<HwSample>? Extra, PowerSample? Power = null);
 
 /// <summary>
 /// Bütün okuyucuları bir araya getirir. Buradakilerin hiçbiri çekirdek sürücüsü yüklemez,
@@ -53,7 +53,7 @@ sealed class SensorHub : IDisposable
             Log.Try("Disk", [], ReadDisks),
             Log.Try("Birimler", [], ReadVolumes),
             Log.Try("Ağ", [], ReadNetwork),
-            _fans.Current, _extra?.Invoke());
+            _fans.Current, _extra?.Invoke(), Log.Try("Bilgisayar pili", null, PcBattery.Read));
     }
 
     CpuSample ReadCpu()

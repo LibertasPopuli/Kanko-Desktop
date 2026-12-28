@@ -85,6 +85,7 @@ static class Program
         Check(string.Join("|", cells.Select(c => c.Label + "=" + string.Join(",", c.Values.Select(v => v.Value + v.Level)))) ==
             "FPS=–0|İşlemci=%400|Bellek=%500,16,0 GB0|C: disk=%951|C: D: sıcaklık=41°0|Arka=900 RPM0|Fare=%151", "gösterge içeriği");
 
+        TestPower(s);
         TestBatteries();
         TestClips();
         TestDocuments();
@@ -199,6 +200,23 @@ static class Program
         Check(string.Join(",", s.Pages.Select(p => p.Name)) == "Pano,Oyun", "ada sayfaları");
         s.RemovePage(s.Pages[0].Id); s.RemovePage("genel");
         Check(s.Pages.Count == 1, "son sayfa silinmemeli");
+    }
+
+    /// <summary>Pili olan bilgisayarın Windows yanıtları: pilde, şarjda, sınırlı şarjda, değerler bilinmezken ve pil yokken.</summary>
+    static void TestPower(Sample s)
+    {
+        static PcBattery.PowerStatus St(byte ac, byte flag, byte percent, int seconds) => new() { Ac = ac, Flag = flag, Percent = percent, Seconds = seconds };
+        static PcBattery.BatteryState Bat(int rate, uint max = 50000) => new() { Present = 1, MaxCapacity = max, Rate = rate };
+        Check(System.Runtime.InteropServices.Marshal.SizeOf<PcBattery.PowerStatus>() == 12 && System.Runtime.InteropServices.Marshal.SizeOf<PcBattery.BatteryState>() == 32, "pil yapılarının boyu");
+        Check(PcBattery.From(St(0, 1, 72, 12030), Bat(-14600)) == new PowerSample(72, false, false, 200, 14.6), "pilden çalışma");
+        Check(PcBattery.From(St(1, 8, 58, -1), Bat(45200)) == new PowerSample(58, true, true, null, 45.2), "şarj olma");
+        Check(PcBattery.From(St(1, 0, 80, -1), Bat(0)) == new PowerSample(80, true, false, null, null), "prizde bekleme");
+        Check(PcBattery.From(St(0, 0, 255, -1), Bat(int.MinValue)) == new PowerSample(null, false, false, null, null) && PcBattery.From(St(0, 0, 50, -1), Bat(-900, 100))!.Watts is null && PcBattery.From(St(0, 0, 50, -1), null)!.Watts is null, "bilinmeyen pil değerleri");
+        Check(PcBattery.From(St(1, 128, 255, -1), null) is null && PcBattery.From(St(255, 255, 255, -1), null) is null, "pil yokken gösterilmemeli");
+        string Show(PowerSample? p) => string.Join(",", Widgets.WidgetData.Cells(Widgets.WidgetData.Catalog(s with { Power = p }, KeyValues.From(s), [], i => ""), ["pcBat", "pcBatTime"]).SelectMany(c => c.Values).Select(v => v.Value + "/" + v.Level));
+        Check(Show(new(72, false, false, 200, null)) == "%72/0,3 sa 20 dk/0" && Show(new(58, true, true, null, null)) == "%58 şarjda/0" && Show(new(9, false, false, 12, null)) == "%9/2,12 dk/2" && Show(null) == "", "pilin göstergedeki hâli");
+        var here = PcBattery.Read(); // gerçek Windows çağrıları hata vermemeli
+        Check(here is null || here.Percent is null or >= 0 and <= 100, "bu bilgisayarın pili");
     }
 
     static void Check(bool ok, string what) { if (!ok) throw new Exception("Sınama başarısız: " + what); }

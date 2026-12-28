@@ -76,6 +76,12 @@ static class WidgetData
         }
         for (var i = 0; i < (s.Fans?.Rpm.Length ?? 0); i++)
             list.Add(new("fan:" + i, "fan:" + i, fanName(i), fanName(i), fanName(i), s.Fans!.Rpm[i] > 0 ? F(s.Fans.Rpm[i], " RPM") : "Duruyor"));
+        if (s.Power is { } pc) // yalnızca pili olan bilgisayarda seçenek olur
+        {
+            var low = pc is { Percent: <= 20, Plugged: false } ? pc.Percent <= 10 ? 2 : 1 : 0;
+            list.Add(new("pcBat", "power", "Pil", "Pil", "Yüzde", F(pc.Percent, pc.Charging ? " şarjda" : "", "%"), low));
+            list.Add(new("pcBatTime", "power", "Pil", "Pil", "Kalan süre", pc.Minutes is { } min ? min >= 60 ? $"{min / 60} sa {min % 60} dk" : $"{min} dk" : null, low));
+        }
         foreach (var b in batteries.Where(b => b.Percent is not null || !b.Online)) // pilini hiç bildirmeyen cihaz seçeneklerde yer kaplamasın
         {
             var name = b.Name.Split(' ', 2) is [_, var model] ? model : b.Name; // marka adı olmadan kısa kalsın

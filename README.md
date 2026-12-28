@@ -16,6 +16,7 @@ Uygulama imzalı olmadığı için Windows "bilinmeyen yayıncı" uyarısı gös
 - ARCTIC 10 kanallı USB fan kontrolcüsü: her fanın devri ve hız ayarı
 - Tüm sensörlerin en düşük, en yüksek ve ortalama değerleri
 - Takılı donanımın listesi
+- Dizüstü bilgisayarın pili: doluluk, şarj durumu, kalan süre ve güç
 - Bağlı kablosuz cihazlar ve pilleri: Bluetooth cihazlar, Logitech, Razer, SteelSeries, Corsair, HyperX ve JBL Quantum'un USB alıcılı birçok modeli, Xbox ve PlayStation kolları
 - İsteğe bağlı: tepside çalışma, Windows ile açılma, oyun raporları, sayfalı mini pencere ve ekranın üstünde fareyle büyüyen, sayfalı ada; ikisinden de çalan müziği ve videoyu yönetme
 - Pano geçmişi (isteğe bağlı): kopyalanan yazı, link ve resimler; arama ve sabitleme. Kayıtlar Windows hesabına bağlı şifreyle yalnızca bilgisayarda tutulur

@@ -91,7 +91,7 @@ sealed class MainForm : Form
 
     void Begin()
     {
-        if (_smoke is not null) { _settings.FirstRun = false; _settings.SeenVersion = Version; _settings.Mini = _settings.Island = _settings.Report = true; _settings.IslandHideFullscreen = false; _settings.IslandSmall = ["cpuLoad", "mem", "fps"]; _settings.Clip = true; _settings.ClipPaused = false; _settings.Pages = [new("genel", "Genel", [.. new Settings().IslandBig, "fps", "cpuClock", "memGb", "free:C:", "netUp", "time", "date"]), new("pano", "Pano", [WidgetData.Clip])]; Folders.Root = Path.Combine(Path.GetDirectoryName(_smoke)!, "Kanko Desktop"); _settings.ConvertFolder = null; _settings.MiniPages = [new("mini", "Genel", [.. new Settings().MiniItems, "time", "date", "clip", "convert"])]; _ = SmokeAsync(_smoke); }
+        if (_smoke is not null) { _settings.FirstRun = false; _settings.SeenVersion = Version; _settings.Mini = _settings.Island = _settings.Report = true; _settings.IslandHideFullscreen = false; _settings.IslandSmall = ["cpuLoad", "mem", "fps"]; _settings.Clip = true; _settings.ClipPaused = false; _settings.Pages = [new("genel", "Genel", [.. new Settings().IslandBig, "pcBat", "pcBatTime", "fps", "cpuClock", "memGb", "free:C:", "netUp", "time", "date"]), new("pano", "Pano", [WidgetData.Clip])]; Folders.Root = Path.Combine(Path.GetDirectoryName(_smoke)!, "Kanko Desktop"); _settings.ConvertFolder = null; _settings.MiniPages = [new("mini", "Genel", [.. new Settings().MiniItems, "time", "date", "clip", "convert"])]; _ = SmokeAsync(_smoke); }
         PostApp();
         ApplySettings();
         PostReports();
@@ -437,6 +437,7 @@ sealed class MainForm : Form
             try
             {
                 var sample = hub.Read();
+                if (_smoke is not null) sample = sample with { Power = new(72, false, false, 200, 14.6) }; // deneme makinesinde pil yok, görünümü örnekle çekilir
                 var key = KeyValues.From(sample) with { Fps = ForegroundFps() };
                 if (_settings.Report)
                 {

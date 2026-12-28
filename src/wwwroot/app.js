@@ -20,6 +20,7 @@ const paths = {
   game: 'M7 8h10a5 5 0 0 1 4.6 7l-.8 2a2.5 2.5 0 0 1-4.3.6L15 16H9l-1.5 1.6A2.5 2.5 0 0 1 3.2 17l-.8-2A5 5 0 0 1 7 8zM8 10.5v3M6.5 12h3M16 11h.1M18 13h.1',
   board: 'M4 4h16v16H4zM8 8h5v5H8zM16 8v5M8 16h3M14 16h3',
   grid: 'M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z',
+  battery: 'M4 8h13.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM21.5 10.8v2.4M6.2 11v2M9.4 11v2',
   back: 'M15 5l-7 7 7 7',
   qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM7 7h.1M17 7h.1M7 17h.1M14 14h2.5v2.5H14zM20 14v2.5M14 20h2.5M20 20h-.1',
   mini: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM13.5 8.5h4.5v4h-4.5z',
@@ -108,6 +109,7 @@ function flatten(x) {
     put(n, `dr${k.index}`, 'Okuma', k.read / 2 ** 20, 'MB/sn', 1); put(n, `dw${k.index}`, 'Yazma', k.write / 2 ** 20, 'MB/sn', 1);
   }
   x.fans?.rpm.forEach((r, i) => { put('ARCTIC fan kontrolcüsü', 'fr' + i, `${fanName(i)}, devir`, r, 'RPM'); put('ARCTIC fan kontrolcüsü', 'fp' + i, `${fanName(i)}, hız ayarı`, x.fans.pct[i], '%'); });
+  if (x.power) { put('Bilgisayarın pili', 'pp', 'Doluluk', x.power.percent, '%'); put('Bilgisayarın pili', 'pw', 'Güç', x.power.watts, 'W', 1); }
   for (const n of x.net) { put(n.device, 'nd' + n.id, 'İndirme', n.down / 2 ** 20, 'MB/sn', 2); put(n.device, 'nu' + n.id, 'Yükleme', n.up / 2 ** 20, 'MB/sn', 2); }
   return out;
 }
@@ -131,6 +133,8 @@ function concerns(x, hist) {
   hot('disk', 'Disk', p => Math.max(...p.disks.map(d => d.temp ?? 0)), 72, 'Büyük kopyalamalarda ısınır, iş bitince düşmesi gerekir.');
   if (held(p => p.mem.used / p.mem.total * 100, 92)) out.push({ id: 'mem', page: 'mem', icon: 'ram', text: 'Bellek neredeyse dolu.', hint: 'Kullanmadığın programları ve tarayıcı sekmelerini kapatmak yardımcı olur.' });
   for (const v of x.volumes) if (full(v)) out.push({ id: 'vol' + v.letter[0], page: 'disk', icon: 'disk', text: `${v.letter} diski dolmak üzere, ${bytes(v.total - v.used)} boş.`, hint: 'Kullanmadığın dosyaları silebilir ya da başka diske taşıyabilirsin.' });
+  const pc = x.power;
+  if (pc && !pc.plugged && pc.percent !== null && pc.percent <= 20) out.push({ id: 'pc', page: 'battery', icon: 'battery', text: `Pil azaldı, %${pc.percent}.`, hint: 'Bilgisayarını prize takman gerekecek.' });
   app.battery.forEach((b, i) => { if (b.online && !b.charging && b.percent !== null && b.percent <= 20) out.push({ id: 'bat' + i, page: 'battery', icon: b.kind === 'mouse' ? 'mouse' : 'head', text: `${b.name} pili azaldı, %${b.percent}.`, hint: 'Yakında şarj etmen gerekecek.' }); });
   return out;
 }
@@ -204,12 +208,13 @@ const pages = {
       const small = h('small'), n = h('div', { class: 'n' }), bar = h('i'), p = h('em'), use = h('div', { class: 'u' }, h('span', { class: 'bar' }, bar), p);
       rows[k] = (info, temp, level, share, warn, words) => { text(small, info); text(n, temp === undefined ? '' : fmt(temp) + '°'); n.dataset.level = level || 0;
         use.classList.toggle('words', !!words); bar.parentElement.hidden = share === undefined; bar.parentElement.classList.toggle('warn', !!warn); if (share !== undefined) bar.style.width = Math.min(100, share) + '%'; text(p, words ?? (share === undefined ? '' : pct(share))); };
-      list.append(h('button', { id: 'r-' + k, onclick: () => open(page) }, icon({ cpu: 'chip', mem: 'ram', board: 'board', fans: 'fan', battery: 'head' }[k] || k), h('div', {}, h('b', {}, name), small), n, use));
+      list.append(h('button', { id: 'r-' + k, onclick: () => open(page) }, icon({ cpu: 'chip', mem: 'ram', board: 'board', fans: 'fan', battery: 'head', power: 'battery' }[k] || k), h('div', {}, h('b', {}, name), small), n, use));
     };
     row('cpu', 'cpu', 'İşlemci'); row('gpu', 'gpu', 'Ekran kartı'); row('mem', 'mem', 'Bellek'); row('disk', 'disk', 'Depolama');
     if (x0.extra) row('board', 'parts', 'Anakart');
     if (x0.fans) row('fans', 'fans', 'Fanlar');
     row('net', 'net', 'Ağ');
+    if (x0.power) row('power', 'battery', 'Pil');
     if (app.battery.length) row('battery', 'battery', 'Cihaz pilleri');
     return { el: [sub, list, app.extras.state === 'on' || localStorage.getItem('hideExtras') ? null : extrasCard(true)],
       set(x) {
@@ -223,6 +228,7 @@ const pages = {
         rows.board?.(devices('board')[0]?.name || '', boardTemp(x), heat(boardTemp(x), 55, 70));
         if (x.fans) rows.fans?.(`${x.fans.rpm.filter(Boolean).length} fan dönüyor`);
         rows.net(x.net.map(n => n.device).join(', ') || 'Bağlı ağ yok', undefined, 0, undefined, false, x.net.length ? `↓ ${rate(x.net.reduce((a, n) => a + n.down, 0))}  ↑ ${rate(x.net.reduce((a, n) => a + n.up, 0))}` : '');
+        if (x.power) { const p = x.power; rows.power?.(powerLine(p), undefined, 0, p.percent ?? undefined, !p.plugged && p.percent !== null && p.percent <= 20); }
         rows.battery?.(app.battery.map(b => b.percent == null ? b.name : `${b.name} %${b.percent}`).join(', '));
       } };
   } },
@@ -295,10 +301,16 @@ const pages = {
     });
     return { el: [...title(x.net.map(n => n.device).join(', ') || 'Bağlı ağ yok'), h('div', { class: 'grid' }, c.map(q => q.el))], set(_, hist) { c.forEach(q => q.set(hist)); } };
   } },
-  battery: { name: 'Cihaz pilleri', build() {
-    const v = app.settings;
-    return { el: [h('div', { class: 'narrow' }, toggle('battery', 'Pilleri göster', 'Fare, klavye ve kulaklık gibi kablosuz cihazların pilini okur.', 'Bluetooth cihazların ve Logitech, Razer, SteelSeries, Corsair, HyperX, JBL gibi markaların USB alıcılı birçok modelinin pili okunur.')),
-      app.battery.length ? batteryCard() : v.battery ? h('p', { class: 'note empty' }, 'Şu anda bağlı kablosuz cihaz bulunamadı.') : null], set() {} };
+  battery: { name: 'Piller', build(x0) {
+    const v = app.settings, own = x0.power && meter('Doluluk'), st = x0.power && stats({ state: 'Durum', left: 'Kalan süre', watts: 'Güç' });
+    if (st) st.el.style.marginTop = '14px';
+    return { el: [own ? h('div', { class: 'card batteries', id: 'pc-battery' }, h('h2', {}, 'Bilgisayarın pili'), own.el, st.el) : null, h('div', { class: 'narrow' }, toggle('battery', 'Kablosuz cihazları göster', 'Fare, klavye ve kulaklık gibi kablosuz cihazların pilini okur.', 'Bluetooth cihazların ve Logitech, Razer, SteelSeries, Corsair, HyperX, JBL gibi markaların USB alıcılı birçok modelinin pili okunur.')),
+      app.battery.length ? batteryCard() : v.battery ? h('p', { class: 'note empty' }, 'Şu anda bağlı kablosuz cihaz bulunamadı.') : null],
+      set(y) {
+        const p = y.power; if (!p || !own) return;
+        own.set(p.percent ?? 0, p.percent === null ? '–' : pct(p.percent), !p.plugged && p.percent !== null && p.percent <= 20);
+        st.set({ state: powerState(p), left: p.minutes === null ? '–' : duration(p.minutes * 60), watts: p.watts === null ? '–' : unit(null, 'W', 1)(p.watts) });
+      } };
   } },
   sensors: { name: 'Tümü', build(x) {
     const rows = new Map(), body = h('tbody');
@@ -477,7 +489,7 @@ function toggle(key, name, info, more) {
 const redraw = () => { app.view = null; draw(); };
 // Her parça bir satır: solda adı, sağında seçenekleri. Başlıkta yazan, seçenekte tekrar edilmez.
 function itemPicker(list, chosen, max) {
-  const names = { tool: 'Araçlar', time: 'Saat ve tarih', fps: 'Oyun', cpu: 'İşlemci', gpu: 'Ekran kartı', mem: 'Bellek', board: 'Anakart', net: 'İnternet', disk: 'Disk sıcaklığı', fan: 'Fanlar', bat: 'Piller' };
+  const names = { tool: 'Araçlar', time: 'Saat ve tarih', fps: 'Oyun', cpu: 'İşlemci', gpu: 'Ekran kartı', mem: 'Bellek', board: 'Anakart', net: 'İnternet', disk: 'Disk sıcaklığı', fan: 'Fanlar', power: 'Pil', bat: 'Cihaz pilleri' };
   const spun = w => !w.key.startsWith('fan:') || chosen.includes(w.key) || app.stats.get('fr' + w.key.slice(4))?.max > 0; // boş kanallar görünmesin
   const all = app.widgets.filter(w => (w.group !== 'tool' || list !== 'small') && spun(w)), groups = new Map(), m = app.history.at(-1)?.mem;
   for (const w of all) groups.set(w.group, [...(groups.get(w.group) || []), w]);
@@ -550,6 +562,8 @@ function reportCard(r) {
       ['İşlemci', both('Sıcaklık', r.cpuTemp, deg), both('Kullanım', r.cpuLoad, pct)],
       ['Bellek', both('Kullanılan', r.memUsedGb, unit(null, 'GB', 1))]].filter(q => q.slice(1).some(Boolean)).map(([name, ...cells]) => h('div', { class: 'rep' }, h('b', {}, name), h('div', { class: 'stats' }, cells))));
 }
+const powerState = p => p.charging ? 'Şarj oluyor' : p.plugged ? p.percent >= 99 ? 'Dolu, prize takılı' : 'Prize takılı' : 'Pilden çalışıyor';
+const powerLine = p => powerState(p) + (p.minutes === null ? '' : `, yaklaşık ${duration(p.minutes * 60)} kaldı`);
 function batteryCard() {
   return h('div', { class: 'card batteries' }, h('h2', {}, 'Kablosuz cihazlar'), h('div', { class: 'grid g2' }, app.battery.map(b => {
     const m = meter(b.name), known = b.percent !== null && b.percent !== undefined;
@@ -636,7 +650,7 @@ function sheet(kids) {
 }
 // Sayfa yalnızca donanım yapısı değişince baştan kurulur; aksi halde değerler yerinde güncellenir.
 function shapeOf(x) {
-  const base = [app.page, !!app.inventory, x.cpu.cores.length, x.gpus.map(g => g.id), x.disks.map(d => d.index), x.volumes.map(v => v.letter), x.net.map(n => n.id), !!x.fans, !!x.extra, app.extras];
+  const base = [app.page, !!app.inventory, x.cpu.cores.length, x.gpus.map(g => g.id), x.disks.map(d => d.index), x.volumes.map(v => v.letter), x.net.map(n => n.id), !!x.fans, !!x.extra, !!x.power, app.extras];
   if (['hw', 'battery'].includes(app.page)) base.push(app.battery, app.settings.battery);
   if (app.page === 'home') base.push(known(x), cpuTemp(x) === undefined);
   if (app.page === 'apps') base.push(app.settings.clip, app.settings.report, app.settings.mini, app.settings.island);
