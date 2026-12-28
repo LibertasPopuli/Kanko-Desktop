@@ -12,12 +12,14 @@
 <div id="scene" aria-hidden="true"></div>
 <main>
   <header><h1>Kanko Desktop</h1><p id="pc"></p></header>
-  <section class="g" id="ended" role="alert" hidden><h2>Bağlantı kapandı</h2><p>Devam etmek için bilgisayardaki QR kodu yeniden okut.</p></section>
+  <section class="g" id="ended" role="alert" hidden><h2>Bağlantı kapandı</h2><p>Devam etmek için bilgisayardaki QR kodu yeniden okut.</p><p class="note" id="lost" hidden></p></section>
   <section class="g" id="up">
     <h2>Bilgisayara gönder</h2>
     <label class="pick"><input id="pick" type="file" multiple><span>Dosya ya da fotoğraf seç</span></label>
     <p class="note" id="stay" hidden>Aktarım bitene kadar bu sayfa açık, ekran da açık kalsın.</p>
-    <ul id="sending" aria-live="polite"></ul>
+    <p class="note" id="sum" role="status" hidden></p>
+    <button class="btn" id="rest" hidden></button>
+    <ul id="sending"></ul>
   </section>
   <section class="g" id="down">
     <h2>Telefona indir</h2>

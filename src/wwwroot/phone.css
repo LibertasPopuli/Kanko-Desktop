@@ -18,7 +18,7 @@ h2 { font-size: 19px; font-weight: 500; margin-bottom: 14px; }
 .pick:active { background: #ffffffd9; }
 .pick:focus-within { outline: 2px solid #fff; outline-offset: 3px; }
 .pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-#stay { margin-top: 12px; }
+#stay, #sum, #lost { margin-top: 12px; } #rest { width: 100%; margin-top: 14px; }
 ul { list-style: none; }
 #sending:not(:empty) { margin-top: 10px; }
 li { padding: 13px 0; border-top: 1px solid #ffffff26; }

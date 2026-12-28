@@ -66,6 +66,8 @@ sealed class TransferServer : IDisposable
     readonly Dictionary<string, long> _phones = [];         // gizli adres, son görülme
     readonly Dictionary<string, string> _ids = new(StringComparer.OrdinalIgnoreCase); // dosya yolu, adresi
     readonly HashSet<string> _sent = new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<string> _have = [];                    // eksiksiz kaydedilen dosyaların telefondaki kimliği
+    readonly Dictionary<string, NetworkStream> _coming = []; // kimliği belli süren aktarımlar
     readonly List<Job> _jobs = [];
     List<string> _files = [];
     string _code = NewCode();
@@ -238,7 +240,8 @@ sealed class TransferServer : IDisposable
         else if (read && path == "list") await Send(stream, 200, "application/json", List());
         else if (read && path.StartsWith("a/") && Assets.Contains(path[2..])) await SendAsset(stream, path[2..]);
         else if (read && path.StartsWith("f/")) await Download(stream, q, path[2..]);
-        else if (q.Method == "POST" && path == "up") await Upload(stream, q);
+        else if (q.Method == "POST" && path == "up") await Upload(stream, q, key);
+        else if (read && path == "have") { bool have; lock (_gate) have = _have.Contains(key + "/" + q.Value("id")); await Send(stream, 200, "application/json", have ? "true"u8.ToArray() : "false"u8.ToArray()); }
         else await Send(stream, 404, "text/plain", "Not found"u8.ToArray());
     }
 
@@ -317,7 +320,18 @@ sealed class TransferServer : IDisposable
     }
 
     // ---- Telefondan bilgisayara ----
-    async Task Upload(NetworkStream stream, Request q)
+    async Task Upload(NetworkStream stream, Request q, string phone)
+    {
+        // Kopan dosya yeniden geliyorsa yarım kalan bağlantı zaman aşımını beklemeden bırakılır.
+        var id = q.Value("id") is { Length: > 0 and <= 40 } own ? phone + "/" + own : null;
+        NetworkStream? old = null;
+        if (id is not null) lock (_gate) { _coming.Remove(id, out old); _coming[id] = stream; }
+        old?.Dispose();
+        try { await Receive(stream, q, id); }
+        finally { if (id is not null) lock (_gate) if (_coming.GetValueOrDefault(id) == stream) _coming.Remove(id); }
+    }
+
+    async Task Receive(NetworkStream stream, Request q, string? id)
     {
         if (!q.Head.TryGetValue("Content-Length", out var text) || !long.TryParse(text, NumberStyles.None, null, out var size)) { await Send(stream, 411, "text/plain", []); return; }
         if (size > Space() - (64L << 20)) { await Send(stream, 507, "text/plain", []); return; } // diski sonuna kadar doldurma
@@ -358,6 +372,7 @@ sealed class TransferServer : IDisposable
             End(job);
             if (saved is null && temp is not null) try { File.Delete(temp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
+        if (id is not null) lock (_gate) _have.Add(id);
         Received?.Invoke(saved);
         await Send(stream, 200, "application/json", JsonSerializer.SerializeToUtf8Bytes(new { name = Path.GetFileName(saved) }));
     }

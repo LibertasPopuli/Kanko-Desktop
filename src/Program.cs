@@ -121,6 +121,17 @@ static class Program
             Check(await http.GetStringAsync(new Uri(root, "f/" + list.RootElement.GetProperty("files")[0].GetProperty("id").GetString())) == "merhaba" && server.Sent(source), "telefona indirme");
             for (var i = 0; i < 2; i++) await http.PostAsync(new Uri(root, "up?name=" + Uri.EscapeDataString("fotoğraf.jpg")), new ByteArrayContent([1, 2, 3]));
             Check(string.Join("|", Directory.GetFiles(Path.Combine(folder, "gelen")).Select(Path.GetFileName).Order()) == "fotoğraf (2).jpg|fotoğraf.jpg", "telefondan gelen dosyalar");
+            // Kopan aktarım yarım dosya bırakmamalı, aynı dosya yeniden gelince tek kez kaydedilmeli.
+            using (var cut = new System.Net.Sockets.TcpClient())
+            {
+                await cut.ConnectAsync(root.Host, root.Port);
+                await cut.GetStream().WriteAsync(System.Text.Encoding.ASCII.GetBytes($"POST {root.AbsolutePath}up?id=k1&name=k.jpg HTTP/1.1\r\nContent-Length: 900\r\n\r\nyarim"));
+                for (var i = 0; i < 50 && server.Jobs.Count == 0; i++) await Task.Delay(50);
+                Check(await http.GetStringAsync(new Uri(root, "have?id=k1")) == "false", "yarım dosya kaydedilmiş sayılmamalı");
+                Check((await http.PostAsync(new Uri(root, "up?id=k1&name=k.jpg"), new ByteArrayContent([1, 2]))).IsSuccessStatusCode, "kopan dosya yeniden gönderilebilmeli");
+                for (var i = 0; i < 50 && server.Jobs.Count > 0; i++) await Task.Delay(50);
+                Check(server.Jobs.Count == 0 && await http.GetStringAsync(new Uri(root, "have?id=k1")) == "true" && Directory.GetFiles(Path.Combine(folder, "gelen")).Length == 3, "kopan aktarım toparlanmalı");
+            }
             Check((await http.GetAsync(new Uri(root, "a/../app.js"))).StatusCode != System.Net.HttpStatusCode.OK && (await http.GetAsync(new Uri(root, "f/yok"))).StatusCode == System.Net.HttpStatusCode.NotFound, "başka dosyaya ulaşılmamalı");
         }
         finally { Log.Try("Sınama klasörü", 0, () => { Directory.Delete(folder, true); return 0; }); }
