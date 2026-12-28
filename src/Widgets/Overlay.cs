@@ -288,6 +288,10 @@ abstract class Overlay : Form
     {
         var w = GetForegroundWindow();
         if (w == 0 || !GetWindowRect(w, out var r)) return false;
+        // Kanko'nun kendisi ve başlık çubuğu olan büyütülmüş pencereler (görev çubuğu gizliyken ekranı kaplarlar) oyun ya da video sayılmaz.
+        GetWindowThreadProcessId(w, out var process);
+        const long maximized = 0x01000000 | 0x00C00000;
+        if (process == Environment.ProcessId || (GetWindowLongPtrW(w, -16) & maximized) == maximized) return false;
         var name = new System.Text.StringBuilder(64);
         GetClassNameW(w, name, 64);
         if (name.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd") return false; // masaüstü
@@ -332,6 +336,7 @@ abstract class Overlay : Form
 
     [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint w, out int process);
     [DllImport("user32.dll")] static extern bool GetWindowRect(nint w, out Rect r);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(nint w, System.Text.StringBuilder name, int size);
     [StructLayout(LayoutKind.Sequential)] struct BitmapInfo { public int Size, Width, Height; public short Planes, Bits; public int Compression, ImageSize, X, Y, Used, Important, Color; }

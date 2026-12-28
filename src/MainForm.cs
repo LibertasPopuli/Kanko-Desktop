@@ -589,12 +589,21 @@ sealed class MainForm : Form
         back.Height -= 60;
         back.Show();
         await Ask("cam");
-        File.WriteAllText(Path.Combine(folder, "window.png.cam.txt"), $"CAM: ada={_island?.HasPane} mini={_mini?.HasPane} " + string.Join(" | ", Log.Recent));
-        back.Bounds = Screen.PrimaryScreen.Bounds; // oyun gibi bütün ekranı kaplayınca bulanıklık kapanmalı
+        back.Bounds = Screen.PrimaryScreen.Bounds;
         back.Activate();
-        await Task.Delay(1500);
-        await Ask("cam-oyun");
+        await Task.Delay(300);
+        var own = Overlay.Fullscreen(); // kendi penceremiz oyun sayılmamalı
         back.Close();
+        // Oyun yerine geçen, bütün ekranı kaplayan yabancı pencere: bulanıklık kapanmalı.
+        const string script = "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $f = New-Object Windows.Forms.Form; $f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $f.BackColor = 'SteelBlue'; $f.Add_Shown({ $f.Activate() }); $f.ShowDialog()";
+        using var game = Process.Start(new ProcessStartInfo("powershell", ["-NoProfile", "-Command", script]) { CreateNoWindow = true })!;
+        for (var i = 0; i < 100 && !Overlay.Fullscreen(); i++) await Task.Delay(100);
+        var other = Overlay.Fullscreen();
+        await Task.Delay(1200);
+        await Ask("cam-oyun");
+        File.WriteAllText(Path.Combine(folder, "window.png.cam.txt"), $"CAM: ada={_island?.HasPane} mini={_mini?.HasPane} kendisi={own} oyun={other} camOyunda={_island?.Glass} " + string.Join(" | ", Log.Recent));
+        game.Kill();
+        ShowMain();
         await Task.Delay(1200);
     }
 

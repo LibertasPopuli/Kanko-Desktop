@@ -74,7 +74,7 @@ jobs:
           foreach ($f in 'mini','ada-kucuk','ada-buyuk','ada-pano','pano-sayfasi','ana','yenilik','kilavuz','donanim','apps','island','cam','cam-oyun') { Show-Image $f }
           $cam = Get-Content test/window.png.cam.txt -Raw -Encoding utf8
           $cam
-          if ($cam -notmatch 'ada=True mini=True') { throw 'Buzlu cam kurulamadı' }
+          if ($cam -notmatch 'ada=True mini=True kendisi=False oyun=True camOyunda=False') { throw 'Buzlu cam kurulamadı' }
           if ((Get-Item test/ada-kucuk.png).Length -lt 700) { throw 'Küçük ada boş çizildi' }
           if (Get-Process KankoPCHardware -ErrorAction SilentlyContinue) { throw 'Yardımcı süreç kapanmadı' }
       - name: FPS sayacını sabit 50 karelik bir programla dene
