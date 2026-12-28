@@ -61,7 +61,7 @@ const sky = (() => {
     names.forEach((n, i) => root.setProperty('--' + n, n === 'glass' ? c[i].join(' ') : hex(c[i])));
     // Sol üstteki yazının arkasına girmesin diye yay ekranın sağ yarısında kalır.
     const place = part => [560 + 560 * part, 455 - 325 * Math.sin(Math.PI * part)];
-    const [x, y] = place(now.part), top = hex(c[0]), full = 1 - Math.abs(now.phase * 2 - 1);
+    const [x, y] = place(now.part), top = hex(c[0]), full = (1 - Math.cos(2 * Math.PI * now.phase)) / 2;
     parts.sunG.setAttribute('transform', `translate(${x} ${y})`); parts.sunG.style.display = now.up ? '' : 'none';
     parts.moonG.setAttribute('transform', `translate(${x} ${y})`); parts.moonG.style.display = now.up ? 'none' : '';
     // Ayın evresi gerçektir; yeni ayda da ince bir hilal görünür.
