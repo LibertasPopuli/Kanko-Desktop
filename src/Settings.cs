@@ -6,7 +6,12 @@ namespace Kanko;
 /// <summary>Adanın ya da mini pencerenin bir sayfası. Items: gösterge anahtarları ve araçlar (clip, convert, send, media).</summary>
 sealed record IslandPage(string Id, string Name, List<string> Items);
 
-/// <summary>Kullanıcı ayarları. Pil göstergesi dışında her şey kapalı başlar.</summary>
+/// <summary>
+/// Kullanıcı ayarları. İki kural var:
+/// 1. Güncelleme, kullanıcının ayarını hiç değiştirmez ve yeni özelliği kendiliğinden eklemez; yenilik yalnızca "Bu sürümde yeni" ekranında anlatılır.
+/// 2. İlk kurulumda her şey kapalı ve boştur (Fresh). Buradaki başlangıç değerleri eski ayar dosyasında bulunmayan alanlar içindir, bu yüzden değiştirilmez;
+///    yeni eklenen ayar kapalı başlamalı.
+/// </summary>
 sealed class Settings
 {
     public bool Tray { get; set; }
@@ -34,10 +39,6 @@ sealed class Settings
     public string? MiniLastPage { get; set; }
     public bool Clip { get; set; }
     public bool ClipPaused { get; set; }
-    public bool ClipPageAdded { get; set; }
-    public bool ConvertPageAdded { get; set; }
-    public bool SendPageAdded { get; set; }
-    public bool MediaPageAdded { get; set; }
     /// <summary>QR Transfer'de seçilen ağ; boşsa en olası ağ kullanılır.</summary>
     public string? TransferNet { get; set; }
     /// <summary>Boşsa Belgeler\Kanko Desktop\Dönüştürülenler.</summary>
@@ -57,8 +58,11 @@ sealed class Settings
     // Kurulum klasörü güncellemede yenilendiği için veriler ayrı klasörde durur.
     public static readonly string DataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KankoPCHardware.Data");
 
-    public static Settings Load() => Log.Try("Ayarlar", new Settings(), () =>
-        System.IO.File.Exists(File) ? Parse(System.IO.File.ReadAllText(File)) : new() { FirstRun = true }).Upgrade();
+    public static Settings Load() => Log.Try("Ayarlar", Fresh(), () =>
+        System.IO.File.Exists(File) ? Parse(System.IO.File.ReadAllText(File)) : Fresh()).Upgrade();
+
+    /// <summary>Uygulamayı ilk kez kuranın ayarları: hiçbir özellik açık, hiçbir değer seçili değil.</summary>
+    public static Settings Fresh() => new() { FirstRun = true, Battery = false, MiniItems = [], IslandSmall = [], IslandBig = [] };
 
     public static Settings Parse(string json)
     {
@@ -67,29 +71,11 @@ sealed class Settings
         return s;
     }
 
+    /// <summary>Eski sürümün ayarını yeni biçime taşır; kullanıcının gördüğü hiçbir şey değişmez.</summary>
     public Settings Upgrade()
     {
         if (Pages.Count == 0) Pages = [new("genel", "Genel", IslandBig)];
-        // Adaya bir kez hazır Dönüştür sayfası koyulur; kullanıcı silerse yeniden eklenmez.
-        if (!ConvertPageAdded)
-        {
-            ConvertPageAdded = true;
-            if (!Pages.Any(p => p.Items.Contains(Widgets.WidgetData.Convert))) AddPage("Dönüştür", Widgets.WidgetData.Convert);
-        }
-        if (!SendPageAdded)
-        {
-            SendPageAdded = true;
-            if (!Pages.Any(p => p.Items.Contains(Widgets.WidgetData.Send))) AddPage("QR Transfer", Widgets.WidgetData.Send);
-        }
         if (MiniPages.Count == 0) MiniPages = [new("mini", "Genel", MiniItems)];
-        if (!MediaPageAdded)
-        {
-            MediaPageAdded = true;
-            if (!Pages.Any(p => p.Items.Contains(Widgets.WidgetData.Media))) AddPage("Medya", Widgets.WidgetData.Media);
-            if (!MiniPages.Any(p => p.Items.Contains(Widgets.WidgetData.Media))) AddMiniPage("Medya", Widgets.WidgetData.Media);
-        }
-        // 1.9: çıktılar tek klasörde toplandı. Kullanıcının kendi seçtiği klasöre dokunulmaz.
-        if (string.Equals(ConvertFolder, Folders.Old, StringComparison.OrdinalIgnoreCase)) ConvertFolder = null;
         return this;
     }
 

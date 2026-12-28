@@ -173,20 +173,28 @@ static class Program
 
         Check(Settings.Parse("{}").SeenVersion == "1.4.0" && Settings.Parse("{\"clipPageAdded\":false}").SeenVersion == "1.5.0" && Settings.Parse("{\"clipPageAdded\":true,\"convertPageAdded\":true}").SeenVersion == "1.6.0"
             && Settings.Parse(System.Text.Json.JsonSerializer.Serialize(new Settings { SeenVersion = "1.7.0" }, Json)) is { SeenVersion: "1.7.0", FirstRun: false }, "önceki sürümün anlaşılması");
+        // Güncelleme: 1.9'un ayar dosyasındaki hiçbir değer değişmemeli, sayfa eklenmemeli.
+        const string old = """{"tray":true,"mini":true,"report":false,"battery":true,"trayHintShown":true,"firstRun":false,"seenVersion":"1.9.0","miniX":5,"miniY":7,"games":["oyun"],"miniItems":["cpuLoad","clip"],"island":true,"islandSmall":[],"islandBig":["mem"],"pages":[{"id":"genel","name":"Benim","items":["fps"]}],"lastPage":"genel","clip":true,"clipPaused":true,"clipPageAdded":false,"convertPageAdded":false,"sendPageAdded":false,"transferNet":"Wi-Fi","convertFolder":"D:\\Belge","convertMb":3.5,"clipDays":30,"islandHide":true,"islandHideFullscreen":false,"islandScreen":"x","fanNames":{"0":"Alt"}}""";
+        var kept = Settings.Parse(old).Upgrade();
+        using (System.Text.Json.JsonDocument was = System.Text.Json.JsonDocument.Parse(old), now = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(kept, Json)))
+            foreach (var p in was.RootElement.EnumerateObject().Where(p => !p.Name.EndsWith("PageAdded")))
+                Check(now.RootElement.TryGetProperty(p.Name, out var v) && System.Text.Json.JsonElement.DeepEquals(v, p.Value), "güncelleme ayarı değiştirmemeli: " + p.Name);
+        Check(kept.MiniPages is [{ Id: "mini", Name: "Genel", Items: ["cpuLoad", "clip"] }], "mini pencere güncellemeden sonra aynı kalmalı");
+        // İlk kurulum: her şey kapalı ve boş.
+        var fresh = Settings.Fresh().Upgrade();
+        Check(fresh is { FirstRun: true, Tray: false, Mini: false, Island: false, Report: false, Battery: false, Clip: false, IslandSmall: [], Pages: [{ Items: [] }], MiniPages: [{ Items: [] }], WantsFps: false }, "ilk kurulumda her şey kapalı olmalı");
+
         var s = new Settings { IslandBig = ["mem", "fps"], Island = true, Pages = [] }.Upgrade();
-        Check(s.Pages is [{ Name: "Genel", Items: ["mem", "fps"] }, { Name: "Dönüştür", Items: ["convert"] }, { Name: "QR Transfer", Items: ["send"] }, { Name: "Medya", Items: ["media"] }] && s.WantsFps, "eski ada ayarı ilk sayfaya taşınmalı");
-        Check(s.MiniPages is [{ Id: "mini", Name: "Genel" }, { Name: "Medya", Items: ["media"] }] && s.MiniPages[0].Items.SequenceEqual(s.MiniItems), "eski mini pencere ayarı ilk sayfaya taşınmalı");
+        Check(s.Pages is [{ Name: "Genel", Items: ["mem", "fps"] }] && s.WantsFps, "eski ada ayarı ilk sayfaya taşınmalı");
+        s.AddMiniPage("Medya", "media");
         s.RenamePage("mini", "Sayılar"); s.SetPageItems("mini", _ => ["mem"]); s.MovePage("mini", 1);
         Check(s.MiniPages is [{ Name: "Medya" }, { Name: "Sayılar", Items: ["mem"] }] && s.Pages[0].Name == "Genel", "mini pencere sayfaları adadan ayrı olmalı");
         s.RemovePage(s.MiniPages[0].Id); s.RemovePage("mini");
-        Check(s.Upgrade().MiniPages.Count == 1, "mini pencerenin son sayfası silinmemeli, silinen Medya geri gelmemeli");
+        Check(s.Upgrade().MiniPages.Count == 1, "mini pencerenin son sayfası silinmemeli");
         const string volume = @"{0.0.0.00000000}.{a}|\Device\HarddiskVolume3\";
         Check(Media.AppVolume.Matches("Spotify.exe", volume + @"Users\a\Spotify\Spotify.exe%b{0}") && Media.AppVolume.Matches("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", volume + @"Program Files\WindowsApps\SpotifyAB.SpotifyMusic_1.2.3.0_x64__zpdnekdrzrea0\Spotify.exe%b{0}")
             && Media.AppVolume.Matches("Chrome", volume + @"Google\chrome.exe%b{0}") && Media.AppVolume.Matches("308046B0AF4A39CB", volume + @"Mozilla Firefox\firefox.exe%b{0}") && Media.AppVolume.Matches("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic", "{a}|Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic%b{0}")
             && Media.AppVolume.Matches("mpc-hc64.exe", volume + @"MPC\mpc-hc64.exe%b{0}") && !Media.AppVolume.Matches("Chrome", volume + @"Steam\cs2.exe%b{0}") && !Media.AppVolume.Matches("MSEdge", volume + @"x\msedgewebview2.exe%b{0}"), "ses oturumunun uygulamayla eşleşmesi");
-        for (var i = 0; i < 3; i++) s.RemovePage(s.Pages[1].Id);
-        Check(s.Upgrade().Pages.Count == 1, "silinen hazır sayfalar geri gelmemeli");
-        Check(new Settings { ConvertFolder = Folders.Old }.Upgrade().ConvertFolder is null && new Settings { ConvertFolder = @"D:\Belge" }.Upgrade().ConvertFolder == @"D:\Belge", "eski varsayılan klasör yeniye geçmeli, kullanıcının seçtiği kalmalı");
         s.AddPage("Pano", "clip"); s.MovePage(s.Pages[1].Id, -1); s.RenamePage("genel", "  Oyun  ");
         Check(string.Join(",", s.Pages.Select(p => p.Name)) == "Pano,Oyun", "ada sayfaları");
         s.RemovePage(s.Pages[0].Id); s.RemovePage("genel");

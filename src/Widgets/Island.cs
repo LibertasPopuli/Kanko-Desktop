@@ -70,7 +70,10 @@ sealed class Island : Overlay
         Redraw();
     }
 
-    bool Tiny => _settings.IslandHide || _small.Count == 0;
+    /// <summary>Yeni açılan ada hiç görünmezse çalışmıyor sanılır; içi tümüyle boşken bunu yazar.</summary>
+    bool Blank => !_settings.IslandHide && _settings.IslandSmall.Count == 0 && _settings.Pages.All(p => p.Items.Count == 0);
+    bool Tiny => !Blank && (_settings.IslandHide || _small.Count == 0);
+    const string BlankText = "Ada boş";
 
     void Step()
     {
@@ -146,6 +149,7 @@ sealed class Island : Overlay
         using (var g = Canvas())
         {
             need = _small.Sum(c => Measure(g, c.Short, plain) + c.Values.Sum(v => Inner(c) + Measure(g, v.Value!, bold))) + Math.Max(0, _small.Count - 1) * gap + S(36);
+            if (Blank) need = Measure(g, BlankText, plain) + S(36);
             _smallWidth = Math.Max(_smallWidth, need);
             big = PageSize(g, page);
             if (turn < 1) big = new(_turnFrom.Width + (big.Width - _turnFrom.Width) * turn, _turnFrom.Height + (big.Height - _turnFrom.Height) * turn);
@@ -166,6 +170,7 @@ sealed class Island : Overlay
             if (smallAlpha > 0)
             {
                 var x = (size.Width - (need - S(36))) / 2;
+                if (Blank) Write(g, BlankText, plain, Fade(Soft, smallAlpha), x, (smallHeight - plain.Height) / 2);
                 foreach (var c in _small)
                 {
                     Write(g, c.Short, plain, Fade(Soft, smallAlpha), x, (smallHeight - plain.Height) / 2);

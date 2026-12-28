@@ -91,7 +91,7 @@ sealed class MainForm : Form
 
     void Begin()
     {
-        if (_smoke is not null) { _settings.FirstRun = false; _settings.SeenVersion = Version; _settings.Mini = _settings.Island = _settings.Report = true; _settings.IslandHideFullscreen = false; _settings.IslandSmall = ["cpuLoad", "mem", "fps"]; _settings.Clip = true; _settings.ClipPaused = false; _settings.Pages = [new("genel", "Genel", [.. _settings.IslandBig, "fps", "cpuClock", "memGb", "free:C:", "netUp", "time", "date"])]; _settings.ClipPageAdded = false; _settings.SendPageAdded = true; Folders.Root = Path.Combine(Path.GetDirectoryName(_smoke)!, "Kanko Desktop"); _settings.ConvertFolder = null; _settings.MiniPages = [new("mini", "Genel", [.. _settings.MiniItems, "time", "date", "clip", "convert"])]; _ = SmokeAsync(_smoke); }
+        if (_smoke is not null) { _settings.FirstRun = false; _settings.SeenVersion = Version; _settings.Mini = _settings.Island = _settings.Report = true; _settings.IslandHideFullscreen = false; _settings.IslandSmall = ["cpuLoad", "mem", "fps"]; _settings.Clip = true; _settings.ClipPaused = false; _settings.Pages = [new("genel", "Genel", [.. new Settings().IslandBig, "fps", "cpuClock", "memGb", "free:C:", "netUp", "time", "date"]), new("pano", "Pano", [WidgetData.Clip])]; Folders.Root = Path.Combine(Path.GetDirectoryName(_smoke)!, "Kanko Desktop"); _settings.ConvertFolder = null; _settings.MiniPages = [new("mini", "Genel", [.. new Settings().MiniItems, "time", "date", "clip", "convert"])]; _ = SmokeAsync(_smoke); }
         PostApp();
         ApplySettings();
         PostReports();
@@ -263,12 +263,6 @@ sealed class MainForm : Form
             case "clip":
                 _settings.Clip = on;
                 _settings.ClipPaused = false;
-                // İlk açılışta adaya hazır bir Pano sayfası koy; kullanıcı silerse bir daha eklenmez.
-                if (on && !_settings.ClipPageAdded)
-                {
-                    _settings.ClipPageAdded = true;
-                    if (!_settings.Pages.Any(p => p.Items.Contains(WidgetData.Clip))) _settings.AddPage("Pano", WidgetData.Clip);
-                }
                 break;
             case "clipPaused": _settings.ClipPaused = on; break;
             case "battery": _settings.Battery = on; _batteryNow.Set(); break;
