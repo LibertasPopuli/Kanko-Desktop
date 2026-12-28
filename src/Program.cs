@@ -125,7 +125,7 @@ static class Program
 
     static void TestShortcut()
     {
-        var link = Path.Combine(Path.GetTempPath(), "Kanko sınama.lnk");
+        var link = Path.Combine(Path.GetTempPath(), "Kanko deneme.lnk");
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
         dynamic made = shell.CreateShortcut(link);
         made.TargetPath = Environment.ProcessPath; made.Arguments = "--x"; made.IconLocation = Environment.ProcessPath + ",0"; made.Save();
