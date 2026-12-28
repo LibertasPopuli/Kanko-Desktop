@@ -106,7 +106,7 @@ sealed class MainForm : Form
         (_mini, _island) = (null, null);
         PostApp();
         ApplySettings();
-        OnConvert(); OnSend(); OnTime(); OnNotes();
+        _desk.Forget(); _send.Forget(); OnTime(); OnNotes();
         _pageReady = false;
         _web.CoreWebView2.Navigate(PageAddress);
     }

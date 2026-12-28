@@ -68,6 +68,8 @@ sealed class TransferDesk : IDisposable
         if (good.Count > 0) _ = Start();
     }
     public void Remove(int i) { if (i < 0 || i >= Files.Count) return; Files = [.. Files.Where((_, k) => k != i)]; _server?.Share(Files); _changed(); }
+    /// <summary>Dil değişince eski dildeki ileti kalmaz.</summary>
+    public void Forget() { Notice = null; _changed(); }
     public void Clear() { Files = []; Notice = null; _server?.Share(Files); _changed(); }
 
     public async Task Start()

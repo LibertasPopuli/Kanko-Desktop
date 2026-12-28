@@ -62,7 +62,7 @@ for f in ['index', 'phone']:
 
 def cs(s):
     """L.T ve L.F içindeki metinler."""
-    for m in re.finditer(r'L\.(?:T|F)\((\$?)"', s):
+    for m in re.finditer(r'L\.(?:T|F|Key)\((\$?)"', s):
         i, t, n = m.end(), '', 0
         while s[i] != '"':
             if s[i] == '\\': t += {'n': '\n'}.get(s[i + 1], s[i + 1]); i += 2; continue
@@ -87,7 +87,7 @@ for f in glob.glob('**/*.cs', recursive=True):
         for n, line in enumerate(s.split('\n'), 1):
             if 'Otomatik test' in line: break
             if re.match(r'\s*//', line) or re.search(r'Log\.|new Target|Target\[\] All|new\("merge"|base\(|Smaller = new', line): continue
-            for m in re.finditer(r'(L\.[TF]\()?(\$?)"((?:[^"\\]|\\.)*)"', line.split(' // ')[0]):
+            for m in re.finditer(r'(L\.(?:[TF]|Key)\()?(\$?)"((?:[^"\\]|\\.)*)"', line.split(' // ')[0]):
                 slot = iter(range(99)); t = re.sub(r'\{[^{}]*?(:[^{}"]*)?\}', lambda q: '{%d%s}' % (next(slot), q[1] or ''), m[3]) if m[2] else m[3]
                 if not m[1] and (TR.search(t) or t in EN and EN[t] != t): bad.append(f'{f}:{n}, sarılmamış: {t[:90]}')
     if f.startswith('Sensors/Inventory'): used |= {t for t in re.findall(r'\("([^"]+)", ', s) if TR.search(t)}

@@ -103,7 +103,7 @@ sealed class ExtraSensors(Action<ExtraState> report, string dataFolder)
 
     async Task Listen(NamedPipeServerStream pipe, string name, bool hardware, bool fps)
     {
-        string state = "error", message = L.T("Sensörlerle bağlantı koptu. Tekrar deneyebilirsin.");
+        string state = "error", message = L.Key("Sensörlerle bağlantı koptu. Tekrar deneyebilirsin.");
         try
         {
             var process = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["--sensors", name, (hardware ? "hw" : "") + (fps ? "fps" : "")]) { UseShellExecute = true, Verb = "runas" });
@@ -115,7 +115,7 @@ sealed class ExtraSensors(Action<ExtraState> report, string dataFolder)
             while (await reader.ReadLineAsync() is { } line)
             {
                 var m = JsonSerializer.Deserialize<ExtraMessage>(line, Program.Json)!;
-                if (m.State == "error") { message = m.Message is { } said ? L.Relay(said) : message; break; }
+                if (m.State == "error") { message = m.Message ?? message; break; }
                 if (m.Hardware is not null && Active(pipe)) _current = m.Hardware;
                 if (m.Fps is not null && Active(pipe)) _fps = m.Fps;
                 if (m.State != last && Active(pipe)) ReportRunning(hardware, fps, last = m.State);
@@ -124,7 +124,7 @@ sealed class ExtraSensors(Action<ExtraState> report, string dataFolder)
         catch (Win32Exception e) when (e.NativeErrorCode == 1223)
         {
             state = "declined";
-            message = L.T("Yönetici izni verilmediği için bu sensörler okunmuyor.");
+            message = L.Key("Yönetici izni verilmediği için bu sensörler okunmuyor.");
         }
         catch (Exception e) { Log.Error("Ek sensörler", e); }
 

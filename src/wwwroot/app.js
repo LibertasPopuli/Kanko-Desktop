@@ -589,7 +589,7 @@ function batteryCard() {
 }
 function extrasCard(home) {
   const later = () => { localStorage.setItem('hideExtras', '1'); send('extras-off'); redraw(); };
-  const { state, message } = app.extras, busy = state === 'starting' || state === 'installing', on = state === 'on';
+  const { state } = app.extras, message = said(app.extras.message), busy = state === 'starting' || state === 'installing', on = state === 'on';
   const status = { starting: T('Yönetici izni bekleniyor…'), installing: T('PawnIO sürücüsü indirilip kuruluyor…'), on: T('Açık. Sensörler okunuyor.') }[state] || message;
   return h('div', { class: 'card extras' }, h('h2', {}, T('İşlemci ve anakart sensörleri')),
     status ? h('p', { class: 'status', role: 'status' }, status) : null,
@@ -600,7 +600,7 @@ function extrasCard(home) {
       home && !busy ? h('button', { class: 'btn', onclick: later }, T('Burada gösterme')) : message && !on ? h('button', { class: 'btn', onclick: () => send('extras-off') }, T('Kapalı kalsın')) : null));
 }
 function updateText(u) {
-  return u.message || { checking: T('Güncelleme denetleniyor…'), current: T('En güncel sürümü kullanıyorsun.'), available: T`Sürüm ${u.version} hazır.`, downloading: T`Sürüm ${u.version} indiriliyor, %${u.progress}` }[u.state] || '';
+  return said(u.message) || { checking: T('Güncelleme denetleniyor…'), current: T('En güncel sürümü kullanıyorsun.'), available: T`Sürüm ${u.version} hazır.`, downloading: T`Sürüm ${u.version} indiriliyor, %${u.progress}` }[u.state] || '';
 }
 
 // ---- Çatı ----

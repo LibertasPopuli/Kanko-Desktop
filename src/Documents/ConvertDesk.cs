@@ -40,6 +40,8 @@ sealed class ConvertDesk(Settings settings, Func<string, Task<byte[]>> printPdf,
 
     public void Remove(int i) { if (Busy || i < 0 || i >= Files.Count) return; Files = [.. Files.Where((_, k) => k != i)]; Refresh(); }
     public void Up(int i) { if (Busy || i < 1 || i >= Files.Count) return; List<string> next = [.. Files]; (next[i], next[i - 1]) = (next[i - 1], next[i]); Files = next; Refresh(); }
+    /// <summary>Dil değişince eski dildeki ileti kalmaz.</summary>
+    public void Forget() { Notice = null; changed(); }
     public void Clear() { if (Busy) return; Files = []; Notice = null; Last = null; Refresh(); }
     void Refresh()
     {

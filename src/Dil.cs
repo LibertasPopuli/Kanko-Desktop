@@ -32,10 +32,6 @@ static class L
         return string.Format(Gb, forms[one ? 0 : 1], text.GetArguments());
     }
 
-    /// <summary>Yetkili yardımcı süreç dili bilmez, Türkçe yazar; gelen ileti burada çevrilir.</summary>
-    public static string Relay(string text)
-    {
-        const string failed = "Sensörler okunamadı: ";
-        return text.StartsWith(failed) ? F($"Sensörler okunamadı: {text[failed.Length..]}") : T(text);
-    }
+    /// <summary>Durum olarak saklanan ileti Türkçe gider, sayfa gösterirken çevirir (lang.js said); böylece dil değişince eski dilde kalmaz.</summary>
+    public static string Key(string text) => text;
 }
