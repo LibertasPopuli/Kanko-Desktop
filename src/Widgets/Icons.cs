@@ -34,7 +34,17 @@ static class Icons
     {
         var key = group.Split(':')[0];
         if (!Points.TryGetValue(key == "vol" ? "disk" : key, out var parts)) return;
+        if (Overlay.Shade > 0 && color.GetBrightness() > .5f)
+        {
+            using var dark = new Pen(Color.FromArgb((int)(color.A * Overlay.Shade * .6f), 6, 12, 32), size / 24 * 1.9f + 2) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            Lines(g, dark, parts, x, y, size);
+        }
         using var pen = new Pen(color, size / 24 * 1.9f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        Lines(g, pen, parts, x, y, size);
+    }
+
+    static void Lines(Graphics g, Pen pen, PointF[][] parts, float x, float y, float size)
+    {
         foreach (var part in parts)
         {
             var p = part.Select(q => new PointF(x + q.X * size / 24, y + q.Y * size / 24)).ToArray();

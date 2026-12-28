@@ -563,9 +563,9 @@ abstract partial class Overlay : Form
     {
         using var b = new SolidBrush(c);
         using var other = Covered(text) ? null : new Font("Segoe UI", f.Size, f.Unit);
-        if (_shade > 0 && c.GetBrightness() > .5f)
+        if (Shade > 0 && c.GetBrightness() > .5f)
         {
-            using var dark = new SolidBrush(Color.FromArgb((int)(c.A * _shade * .42f), 6, 12, 32));
+            using var dark = new SolidBrush(Color.FromArgb((int)(c.A * Shade * .75f), 6, 12, 32));
             foreach (var (dx, dy) in new[] { (0f, 1f), (1f, 0f), (-1f, 0f), (0f, -1f) }) g.DrawString(text, other ?? f, dark, new RectangleF(x + dx, y + dy, width, f.Height * 1.4f), Format);
         }
         g.DrawString(text, other ?? f, b, new RectangleF(x, y, width, f.Height * 1.4f), Format);
@@ -595,7 +595,7 @@ abstract partial class Overlay : Form
     /// <summary>Kullanıcının seçtiği saydamlık, yüzde.</summary>
     protected abstract int Clear { get; }
     /// <summary>Cam saydamlaştıkça açık renkli yazının arkasına düşen gölge; beyaz bir pencerenin üstünde de okunsun. Pencereler aynı iş parçacığında sırayla çizilir.</summary>
-    static float _shade;
+    internal static float Shade { get; private set; }
 
     /// <summary>Kutunun camını, ışık alan üst kenarını ve ince çerçevesini çizer.</summary>
     protected void DrawGlass(Graphics g, Size size, float radius)
@@ -606,7 +606,7 @@ abstract partial class Overlay : Form
         double usual = _blurred ? Sky.Dark ? 206 : 176 : 238, clear = Math.Clamp(Clear, 0, 100);
         // Cam katmanı da aynı oranda incelir (Backdrop), böylece bulanıklık veremeyen bilgisayarda da saydamlaşır, siyaha dönmez.
         var alpha = (int)Math.Round(clear <= 30 ? 255 + (usual - 255) * clear / 30 : usual + (26 - usual) * (clear - 30) / 70);
-        _shade = (float)Math.Clamp((usual - alpha) / (usual - 26), 0, 1);
+        Shade = (float)Math.Clamp((usual - alpha) / (usual - 26), 0, 1);
         using var fill = new LinearGradientBrush(new RectangleF(0, -1, size.Width, size.Height + 2), Color.FromArgb(alpha, glass), Color.FromArgb(alpha, Sky.Mix(glass, horizon, Sky.Dark ? .1 : .2)), 90f);
         g.FillPath(fill, shape);
         using var edge = new LinearGradientBrush(new RectangleF(0, -1, size.Width, size.Height + 2), White(Sky.Dark ? 58 : 120), White(Sky.Dark ? 26 : 46), 90f);
