@@ -54,7 +54,7 @@ b, strong, dt { font-weight: 500; }
 .hero h1 { font-size: clamp(66px, 12.5vh, 108px); font-weight: 300; line-height: .95; letter-spacing: -.04em; font-feature-settings: "tnum"; }
 .hero p { font-size: 21px; margin-top: 10px; line-height: 1.35; }
 .hero .side { display: grid; gap: 16px; justify-items: end; align-self: flex-start; }
-.now { text-align: right; } .now time { display: block; font-size: clamp(40px, 7vh, 60px); font-weight: 300; line-height: 1; letter-spacing: -.02em; font-feature-settings: "tnum"; } .now p { font-size: 18px; margin-top: 6px; }
+.now { text-align: right; white-space: nowrap; text-shadow: 0 0 16px rgb(var(--glass)), 0 0 6px rgb(var(--glass) / .8); } .now time { display: block; font-size: clamp(40px, 7vh, 60px); font-weight: 300; line-height: 1; letter-spacing: -.02em; font-feature-settings: "tnum"; } .now p { font-size: 18px; margin-top: 6px; }
 .pills:empty { display: none; }
 .pills { display: grid; gap: 10px; justify-items: end; text-shadow: none; }
 .pill { display: flex; align-items: center; gap: 12px; padding: 13px 20px; border-radius: 22px; text-align: left; cursor: pointer; }
@@ -323,5 +323,5 @@ input.mb { width: 68px; color: var(--ink); }
 
 @media (max-width: 1100px) { #top { padding: 16px 28px 0; } main { padding: 18px 28px 28px; } .body { padding: 12px 28px 28px; } .guide { grid-template-columns: 150px minmax(0, 1fr); gap: 32px; } .scene > * { max-width: 100%; } .rows button { grid-template-columns: 24px minmax(0, 1fr) 64px 180px; } .tiles { gap: 16px; } .tile { padding: 20px; } .heat { padding: 0; } }
 @media (max-width: 1000px) { #ends span { display: none; } #ends button { width: 46px; padding: 0; justify-content: center; } #ends { margin-right: 0; } }
-@media (max-height: 720px) { .tiles { grid-auto-rows: minmax(158px, 1fr); } .hero { padding-bottom: 16px; } .hero p { font-size: 18px; margin-top: 6px; } .tile .big { font-size: 34px; margin: 9px 0; } .tile .drives { gap: 9px; margin-top: 10px; } .apps { grid-auto-rows: minmax(176px, auto); } }
+@media (max-height: 720px) { .hero .side { display: flex; flex-direction: row-reverse; align-items: center; gap: 24px; align-self: center; } .pill { max-width: 330px; padding: 10px 16px; } .now p { font-size: 16px; } .tiles { grid-auto-rows: minmax(158px, 1fr); } .hero { padding-bottom: 16px; } .hero p { font-size: 18px; margin-top: 6px; } .tile .big { font-size: 34px; margin: 9px 0; } .tile .drives { gap: 9px; margin-top: 10px; } .apps { grid-auto-rows: minmax(176px, auto); } }
 @media (prefers-reduced-motion: reduce) { *, *::after { transition: none !important; animation: none !important; } }
