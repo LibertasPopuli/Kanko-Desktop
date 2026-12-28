@@ -10,7 +10,7 @@ using Kanko.Transfer;
 namespace Kanko.Widgets;
 
 /// <summary>Kenarları yumuşak, saydam, hep üstte duran ve odağı hiç almayan pencere.</summary>
-abstract class Overlay : Form
+abstract partial class Overlay : Form
 {
     protected static readonly Color Ink = Color.White, Soft = Color.FromArgb(208, 255, 255, 255), Accent = Color.FromArgb(255, 196, 138);
     static readonly Color Warm = Color.FromArgb(255, 178, 122), Hot = Color.FromArgb(255, 157, 143);

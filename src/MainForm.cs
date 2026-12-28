@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Kanko.Alerts;
 using Kanko.Clip;
 using Kanko.Documents;
 using Kanko.Sensors;
@@ -32,6 +33,11 @@ sealed class MainForm : Form
     readonly ConvertDesk _desk;
     readonly TransferDesk _send;
     readonly MediaHub _media;
+    readonly TimeDesk _time;
+    readonly NoticeDesk _notices;
+    readonly System.Windows.Forms.Timer _clock = new() { Interval = 250 };
+    string? _balloonPage;   // sağ alttaki bildirime tıklanınca açılacak sayfa
+    long _hideTray;         // tepsi kapalıyken simge yalnızca bildirim süresince görünür
     // Office gibi programlar tek kopyada birkaç bildirim gönderir; son bildirimden biraz sonra bir kez okunur.
     readonly System.Windows.Forms.Timer _clipTimer = new() { Interval = 120 };
     int _clipTries;
@@ -55,6 +61,9 @@ sealed class MainForm : Form
         _desk = new(_settings, PrintPdf, OnConvert);
         _send = new(_settings, Ui, OnSend, OnArrived);
         _media = new(() => Ui(() => { _mini?.Redraw(); _island?.Redraw(); }));
+        _notices = new(() => { _mini?.Redraw(); _island?.Redraw(); }, NoticeSound);
+        _time = new(_smoke is null ? Path.Combine(Settings.DataFolder, "hatirlatici.dat") : smoke + ".hatirlatici", OnTime, Ring);
+        _clock.Tick += (_, _) => { _time.Tick(); _notices.Tick(); if (_hideTray > 0 && Environment.TickCount64 > _hideTray) { _hideTray = 0; _tray.Visible = _settings.Tray; } };
         _clipTimer.Tick += (_, _) => { _clipTimer.Stop(); if (!_clips.Capture() && ++_clipTries < 8) _clipTimer.Start(); };
         _games = new(Path.Combine(Settings.DataFolder, "reports.json"), OnGame);
         Text = "Kanko Desktop";
@@ -74,7 +83,7 @@ sealed class MainForm : Form
         menu.Items.Add("Çıkış", null, (_, _) => Quit());
         _tray.ContextMenuStrip = menu;
         _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowMain(); };
-        _tray.BalloonTipClicked += (_, _) => ShowMain();
+        _tray.BalloonTipClicked += (_, _) => OpenPage(_balloonPage);
     }
 
     // Tepside başlarken pencere hiç gösterilmez, WebView2 de ilk açılışa kadar yüklenmez.
@@ -99,6 +108,9 @@ sealed class MainForm : Form
         OnClips();
         OnConvert();
         OnSend();
+        OnTime();
+        foreach (var d in _time.Waiting) Remind(d); // geçen sefer kapatılmamış olanlar
+        _clock.Start();
         if (_smoke is null) _ = Task.Run(() => { ShellIcon.Refresh(); Folders.RemoveOldIfEmpty(); });
         new Thread(SensorLoop) { IsBackground = true, Name = "Sensors" }.Start();
         new Thread(BatteryLoop) { IsBackground = true, Name = "Batteries" }.Start();
@@ -133,6 +145,7 @@ sealed class MainForm : Form
         _stop.Cancel();
         _batteryNow.Set();
         _clipTimer.Stop();
+        _clock.Stop();
         if (_clipListening) RemoveClipboardFormatListener(Handle);
         _clips.Dispose();
         _send.Dispose();
@@ -161,10 +174,13 @@ sealed class MainForm : Form
     // Simge durumundayken arayüz görünmez sayılır: manzara ve cam hiç çizilmez.
     protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); _web.Visible = WindowState != FormWindowState.Minimized; }
 
+    /// <summary>Aynı klasörü kullanan bütün alanlar aynı seçeneklerle açılmalı. Dil, tarih ve saat kutularının biçimini belirler.</summary>
+    static Task<CoreWebView2Environment> Browser() => CoreWebView2Environment.CreateAsync(null, Settings.DataFolder, new CoreWebView2EnvironmentOptions { Language = "tr-TR" });
+
     protected override async void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
-        try { await _web.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, Settings.DataFolder)); }
+        try { await _web.EnsureCoreWebView2Async(await Browser()); }
         catch (Exception ex)
         {
             if (_smoke is not null) { File.WriteAllText(_smoke + ".error.txt", ex.ToString()); Environment.Exit(1); }
@@ -244,6 +260,14 @@ sealed class MainForm : Form
             case "send-show" when parts.Length == 2: _send.Show(parts[1]); break;
             case "send-folder": _send.OpenFolder(); break;
             case "send-net": _send.Use(message.Split(':', 2)[^1]); break;
+            case "timer-start" when parts.Length == 3 && double.TryParse(parts[1], System.Globalization.CultureInfo.InvariantCulture, out var seconds): _time.Start((long)(seconds * 1000), parts[2]); break;
+            case "timer-pause" when parts.Length == 2: _time.Pause(parts[1]); break;
+            case "timer-remove" when parts.Length == 2: _time.RemoveTimer(parts[1]); break;
+            case "remind": SaveReminder(message[7..]); break;
+            case "remind-remove" when parts.Length == 2: _time.RemoveReminder(parts[1]); break;
+            case "due-ok" when parts.Length == 2: Dismiss(parts[1]); break;
+            case "due-later" when parts.Length == 2: Dismiss(parts[1], true); break;
+            case "notify-test": Notify("Deneme bildirimi", "Bildirimler buradan gelecek", null); break;
             case "extras-off": _extra.Disable(); break;
             case "install": _ = _updater.InstallAsync(); break;
             case "repo": Process.Start(new ProcessStartInfo(Updater.Repo) { UseShellExecute = true }); break;
@@ -268,6 +292,10 @@ sealed class MainForm : Form
                 _settings.ClipPaused = false;
                 break;
             case "clipPaused": _settings.ClipPaused = on; break;
+            case "notifyCorner": _settings.NotifyCorner = on; break;
+            case "notifyIsland": _settings.NotifyIsland = on; break;
+            case "notifyMini": _settings.NotifyMini = on; break;
+            case "notifySound": _settings.NotifySound = on; break;
             case "battery": _settings.Battery = on; _batteryNow.Set(); break;
             case "report": _settings.Report = on; if (!on) _games.Stop(); break;
             case "autostart": Log.Try("Windows ile açılma", 0, () => { Settings.Autostart = on; return 0; }); break;
@@ -310,11 +338,11 @@ sealed class MainForm : Form
     void ApplySettings()
     {
         _settings.Save();
-        _tray.Visible = _settings.Tray;
+        _tray.Visible = _settings.Tray || _hideTray > 0;
         ListenClipboard(_settings.Clip && !_settings.ClipPaused);
         if (_settings.Mini && _mini is null)
         {
-            _mini = new MiniWindow(_settings, _clips, _desk, _send, p => PickFiles(null, p), ShowMain, () => Set("mini", false)) { Media = _media, OpenTools = OpenTools };
+            _mini = new MiniWindow(_settings, _clips, _desk, _send, p => PickFiles(null, p), ShowMain, () => Set("mini", false)) { Media = _media, OpenTools = OpenTools, Time = _time, Notices = _notices, OpenTimer = () => OpenPage("timer") };
             _mini.Show();
         }
         else if (!_settings.Mini && _mini is not null)
@@ -324,7 +352,7 @@ sealed class MainForm : Form
         }
         if (_settings.Island && _island is null)
         {
-            _island = new Island(_settings, _clips, _desk, _send, p => PickFiles(null, p), ShowMain, () => Set("island", false)) { Media = _media, OpenTools = OpenTools };
+            _island = new Island(_settings, _clips, _desk, _send, p => PickFiles(null, p), ShowMain, () => Set("island", false)) { Media = _media, OpenTools = OpenTools, Time = _time, Notices = _notices, OpenTimer = () => OpenPage("timer") };
             _island.Show();
         }
         else if (!_settings.Island && _island is not null)
@@ -333,8 +361,9 @@ sealed class MainForm : Form
             _island = null;
         }
         _layoutChanged = true;
+        if (!NoticePlace) _notices.DropPassing();
         if (_extraStarted) _extra.Apply(_settings.WantsFps);
-        Post("settings", new { type = "settings", _settings.Tray, _settings.Mini, _settings.Report, _settings.Battery, autostart = Log.Try("Windows ile açılma", false, () => Settings.Autostart), _settings.Games,
+        Post("settings", new { type = "settings", _settings.NotifyCorner, _settings.NotifyIsland, _settings.NotifyMini, _settings.NotifySound, _settings.Tray, _settings.Mini, _settings.Report, _settings.Battery, autostart = Log.Try("Windows ile açılma", false, () => Settings.Autostart), _settings.Games,
             _settings.MiniPages, _settings.Island, _settings.IslandSmall, _settings.Pages, Settings.MaxPages, _settings.Clip, _settings.ClipPaused, _settings.ClipDays, _settings.IslandHide, _settings.IslandHideFullscreen, fanNames = _settings.FanNames.ToDictionary(x => x.Key.ToString(), x => x.Value),
             islandScreen = _settings.IslandScreen ?? Screen.PrimaryScreen?.DeviceName, screens = Screen.AllScreens.Select((s, i) => new { id = s.DeviceName, name = $"Monitör {i + 1}, {s.Bounds.Width}×{s.Bounds.Height}{(s.Primary ? ", ana" : "")}" }) });
     }
@@ -376,11 +405,73 @@ sealed class MainForm : Form
         _island?.Redraw();
     }
 
+    // ---- Bildirimler: nereden çıkacağı Ayarlar'da seçilir ----
+    /// <summary>Seçilen ve açık olan bir ada ya da mini pencere var mı?</summary>
+    bool NoticePlace => _settings.NotifyIsland && _island is not null || _settings.NotifyMini && _mini is not null;
+
+    void OpenPage(string? page) { ShowMain(); if (page is not null) Say(new { type = "open", page }); }
+
+    void Balloon(string title, string text, string? page)
+    {
+        if (_settings.NotifyCorner != true) return;
+        _balloonPage = page;
+        if (!_settings.Tray) { _tray.Visible = true; _hideTray = Environment.TickCount64 + 30_000; }
+        _tray.ShowBalloonTip(8000, title, text, ToolTipIcon.None);
+    }
+
+    /// <summary>Kısa süre görünüp kendiliğinden giden bilgi.</summary>
+    void Notify(string title, string text, string? page)
+    {
+        if (_quitting) return;
+        Balloon(title, text, page);
+        if (!NoticePlace) return;
+        var id = Guid.NewGuid().ToString("N");
+        List<(string, Action)> actions = [("Tamam", () => _notices.Remove(id))];
+        if (page is not null) actions.Add(("Aç", () => { _notices.Remove(id); OpenPage(page); }));
+        _notices.Add(new(id, title, text, false, actions));
+    }
+
+    /// <summary>Ada ve mini pencerede "Tamam" denene kadar durur.</summary>
+    void Remind(Due d) => _notices.Add(new(d.Id, d.Text, DueText(d), true, [("Tamam", () => Dismiss(d.Id)), ("5 dk ertele", () => Dismiss(d.Id, true))]));
+    static string DueText(Due d) => d.Timer ? "Süre doldu" : $"{(d.Late ? "Kaçırılan hatırlatıcı" : "Hatırlatıcı")}, {TimeDesk.When(d.At)}";
+
+    void Ring(List<Due> due)
+    {
+        foreach (var d in due) Remind(d);
+        if (due.Count == 1) Balloon(due[0].Text, DueText(due[0]), "timer");
+        else Balloon($"{due.Count} hatırlatıcı", string.Join("\n", due.Take(4).Select(d => d.Text)), "timer");
+    }
+
+    void Dismiss(string id, bool later = false)
+    {
+        if (later) _time.Snooze(id); else _time.Done(id);
+        _notices.Remove(id);
+    }
+
+    /// <summary>Sağ alttaki bildirimin sesini Windows çalar, iki ses üst üste binmesin.</summary>
+    void NoticeSound() { if (_settings.NotifySound && _settings.NotifyCorner != true) PlaySoundW("Notification.Default", 0, 0x00010000 | 0x0001 | 0x00200000); } // SND_ALIAS | SND_ASYNC | SND_SYSTEM
+
+    void OnTime()
+    {
+        Post("timers", _time.State);
+        _mini?.Redraw();
+        _island?.Redraw();
+    }
+
+    sealed record ReminderForm(string? Id, string? Text, string? At, string? Repeat);
+    void SaveReminder(string json)
+    {
+        var form = Log.Try("Hatırlatıcı isteği", null, () => JsonSerializer.Deserialize<ReminderForm>(json, Program.Json));
+        var error = form is not null && DateTime.TryParseExact(form.At, "yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at) && at.Year is > 2000 and < 2100
+            ? _time.Save(form.Id, form.Text, at, form.Repeat ?? "none") : "Gün ve saati seç.";
+        Say(new { type = "reminded", error });
+    }
+
     /// <summary>Telefondan dosya geldi. Pencere öndeyse zaten görünüyor, bildirim yalnızca arkadayken çıkar.</summary>
     void OnArrived(List<Arrival> files)
     {
-        if (_quitting || !_settings.Tray || Form.ActiveForm == this) return;
-        _tray.ShowBalloonTip(6000, files.Count == 1 ? "Telefondan dosya geldi" : $"Telefondan {files.Count} dosya geldi", files.Count == 1 ? Path.GetFileName(files[0].Path) : "QR Transfer klasörüne kaydedildi.", ToolTipIcon.None);
+        if (_quitting || Form.ActiveForm == this) return;
+        Notify(files.Count == 1 ? "Telefondan dosya geldi" : $"Telefondan {files.Count} dosya geldi", files.Count == 1 ? Path.GetFileName(files[0].Path) : "QR Transfer klasörüne kaydedildi.", "send");
     }
 
     /// <summary>Adadan ya da mini pencereden çağrılınca sahibi yoktur; pencere arkada kalmasın diye görünmez bir üst pencere kullanılır.</summary>
@@ -408,7 +499,7 @@ sealed class MainForm : Form
     async Task<byte[]> PrintPdf(string html)
     {
         const string address = "https://belge.kanko/";
-        var environment = await CoreWebView2Environment.CreateAsync(null, Settings.DataFolder);
+        var environment = await Browser();
         var controller = await environment.CreateCoreWebView2ControllerAsync(Handle);
         try
         {
@@ -451,7 +542,7 @@ sealed class MainForm : Form
                     _games.Add(key, Environment.TickCount64 + Epoch);
                 }
                 Post("sample", new { type = "sample", data = sample });
-                var catalog = WidgetData.Catalog(sample, key, _batteries, _settings.FanName);
+                var catalog = WidgetData.Catalog(sample, key, _batteries, _settings.FanName, _time?.Next is { } soon ? TimeDesk.Clock(_time.Left(soon)) : null);
                 PostCatalog(catalog);
                 List<PageView> Views(List<IslandPage> list) => [.. list.Select(p => new PageView(p.Id, p.Name, WidgetData.Cells(catalog, p.Items), p.Items))];
                 var (mini, small, pages) = (Views(_settings.MiniPages), WidgetData.Cells(catalog, _settings.IslandSmall), Views(_settings.Pages));
@@ -479,7 +570,7 @@ sealed class MainForm : Form
     // Ayarlar sayfası seçilebilir değerlerin listesini buradan alır; yalnızca liste değişince gönderilir.
     void PostCatalog(List<WidgetItem> catalog)
     {
-        var items = catalog.Select(i => new { i.Key, i.Name, i.Sensors, group = i.Group == "date" ? "time" : i.Group.StartsWith("vol:") ? i.Group : i.Group.Split(':')[0] }).ToList();
+        var items = catalog.Select(i => new { i.Key, i.Name, i.Sensors, group = i.Group is "date" or "countdown" ? "time" : i.Group.StartsWith("vol:") ? i.Group : i.Group.Split(':')[0] }).ToList();
         var json = JsonSerializer.Serialize(items, Program.Json);
         if (json == _catalog) return;
         _catalog = json;
@@ -515,7 +606,7 @@ sealed class MainForm : Form
     {
         PostReports();
         if (finished is null) return;
-        Ui(() => { if (_settings.Tray && !_quitting) _tray.ShowBalloonTip(8000, $"{finished.Game} raporu", GameTracker.Summary(finished), ToolTipIcon.None); });
+        Ui(() => Notify($"{finished.Game} raporu", GameTracker.Summary(finished), "game"));
     }
 
     void PostReports() => Post("reports", new { type = "reports", active = _games.Active, items = _games.Reports });
@@ -581,7 +672,7 @@ sealed class MainForm : Form
         welcome += await Visit("app.first = true; welcome()") + await Visit("document.getElementById('w-first').click()", "kilavuz.png");
         File.WriteAllText(file + ".karsilama.txt", welcome);
         var text = await Visit("open('home')", "ana.png") + await Visit("open('hw')", "donanim.png") + await Visit("open('cpu')") + await Visit("open('sensors')");
-        foreach (var page in new[] { "apps", "battery", "game", "clip", "convert", "send", "mini", "island", "settings" }) text += await Visit($"open('{page}')", page is "apps" or "island" ? page + ".png" : null);
+        foreach (var page in new[] { "apps", "battery", "game", "clip", "timer", "convert", "send", "mini", "island", "settings" }) text += await Visit($"open('{page}')", page is "apps" or "island" ? page + ".png" : null);
         // Kutu büyüyüp yerine dönmeli.
         text += "\nBUYUME=" + await Visit("open('apps'); document.getElementById('w-hw').click()") + await Visit("document.getElementById('back').click()");
         text += "\nYERINDE=" + await _web.CoreWebView2.ExecuteScriptAsync("app.page + ' ' + document.querySelectorAll('.ghost').length");
@@ -599,8 +690,66 @@ sealed class MainForm : Form
         await Shot("pano-sayfasi.png");
         if (_island is not null) File.WriteAllText(file + ".donusum.txt", "DONUSUM: " + await ConvertTest(_island, Path.GetDirectoryName(file)!));
         if (_island is not null) { File.WriteAllText(file + ".qr.txt", "QR: " + await TransferTest(_island, Path.GetDirectoryName(file)!)); await Shot("qr-sayfasi.png"); }
+        if (_island is not null && _mini is not null) File.WriteAllText(file + ".zaman.txt", "ZAMAN: " + await TimeTest(_island, _mini, Path.GetDirectoryName(file)!));
         if (_island is not null && _mini is not null) File.WriteAllText(file + ".medya.txt", "MEDYA: " + await MediaTest(_island, _mini, Path.GetDirectoryName(file)!));
         Quit();
+    }
+
+    /// <summary>Otomatik test: sayfadan geri sayım kurar; bildirim adada ve mini pencerede çıkmalı, gerçek fareyle kapanmalı, odak değişmemeli.</summary>
+    async Task<string> TimeTest(Island island, MiniWindow mini, string folder)
+    {
+        void Save(Overlay o, string name) { o.Redraw(); o.LastFrame?.Save(Path.Combine(folder, name)); }
+        async Task Click(Point at) { Cursor.Position = at; mouse_event(0x0001, 1, 0, 0, 0); await Task.Delay(250); mouse_event(0x0002, 0, 0, 0, 0); mouse_event(0x0004, 0, 0, 0, 0); await Task.Delay(700); }
+        async Task<string> Js(string script) => (await _web.CoreWebView2.ExecuteScriptAsync(script)).Trim('"');
+        _settings.Pages = [new("genel", "Genel", ["cpuLoad", "countdown"]), new("z", "Zamanlayıcı", [WidgetData.Timer])];
+        _settings.MiniPages = [new("mini", "Genel", ["time", "cpuLoad", "mem"]), new("mz", "Zamanlayıcı", [WidgetData.Timer])];
+        (_settings.LastPage, _settings.MiniLastPage) = ("z", "mz");
+        Set("notifyCorner", false);
+        island.ForceOpen = true;
+        await _web.CoreWebView2.ExecuteScriptAsync("open('settings')");
+        await Task.Delay(1500);
+        var log = $"uyari={await Js("!!document.getElementById('no-notify')")}";
+        Set("notifyIsland", true); Set("notifyMini", true);
+        await Task.Delay(1500);
+        log += $" uyariGitti={await Js("!document.getElementById('no-notify')")}";
+        await Click(island.HitCenter("timer-go:10"));
+        log += $" adadanKuruldu={_time.Timers.Count == 1}";
+        await _web.CoreWebView2.ExecuteScriptAsync("open('timer')");
+        await Js("app.remind.text = 'Örnek dosyanın süresi yarın doluyor, dilekçeyi göndermeyi unutma'; app.remind.day = '2099-01-05'; saveReminder(new Event('x')); 1");
+        await Task.Delay(1000);
+        log += $" hatirlatici={_time.Reminders.Count == 1}";
+        Save(island, "ada-zaman.png");
+        Save(mini, "mini-zaman.png");
+        island.ForceOpen = false;
+        Cursor.Position = new Point(Screen.PrimaryScreen!.Bounds.Left + 5, Screen.PrimaryScreen.Bounds.Bottom - 200);
+        await Task.Delay(900);
+        var front = GetForegroundWindow();
+        await Js("send('timer-start:2:Çay demlendi mi'); 1");
+        for (var i = 0; i < 60 && _time.Waiting.Count == 0; i++) await Task.Delay(100);
+        await Task.Delay(900);
+        log += $" adaAcildi={island.IsOpen && island.Notice is not null} mini={mini.Notice is not null} odak={GetForegroundWindow() == front}";
+        Save(island, "ada-bildirim.png");
+        Save(mini, "mini-bildirim.png");
+        using (var full = new MemoryStream())
+        {
+            await _web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, full);
+            using var page = Image.FromStream(full);
+            using var small = new Bitmap(page, page.Width * 2 / 3, page.Height * 2 / 3);
+            small.Save(Path.Combine(folder, "zaman-sayfasi.png"), System.Drawing.Imaging.ImageFormat.Jpeg);
+        }
+        await Click(island.HitCenter("notice:5 dk ertele"));
+        log += $" ertelendi={_time.Waiting.Count == 0 && _time.Timers.Any(t => t.Name == "Çay demlendi mi") && mini.Notice is null}";
+        Cursor.Position = new Point(Screen.PrimaryScreen.Bounds.Left + 5, Screen.PrimaryScreen.Bounds.Bottom - 200);
+        await Task.Delay(900);
+        log += $" adaKapandi={!island.IsOpen}";
+        await Js("send('timer-start:1:Mini'); 1");
+        for (var i = 0; i < 60 && _time.Waiting.Count == 0; i++) await Task.Delay(100);
+        await Task.Delay(900);
+        await Click(mini.HitCenter("notice:Tamam"));
+        log += $" minidenKapandi={_time.Waiting.Count == 0 && island.Notice is null}";
+        foreach (var t in _time.Timers) _time.RemoveTimer(t.Id);
+        Set("notifyIsland", false); Set("notifyMini", false);
+        return log + " " + string.Join(" | ", Log.Recent);
     }
 
     /// <summary>Otomatik test: bu pencere bir müzik çalar gibi davranır; ada ve mini penceredeki düğmelere gerçek fareyle basılır.</summary>
@@ -692,9 +841,19 @@ sealed class MainForm : Form
         for (var i = 0; i < 400 && !Overlay.Fullscreen(); i++) await Task.Delay(100);
         var other = Overlay.Fullscreen();
         await Task.Delay(1200);
+        // Oyun ekranı kaplarken bildirim beklemeli, bitince kendiliğinden çıkmalı.
+        (_settings.NotifyIsland, _settings.NotifyMini) = (true, true);
+        _notices.Add(new("oyun", "Oyunda bekleyen", "Deneme", true, []));
+        await Task.Delay(1200);
+        var waits = _island?.Notice is null && _mini?.Notice is null && _notices.Count == 1;
         await Ask("cam-oyun");
         File.WriteAllText(Path.Combine(folder, "window.png.cam.txt"), $"CAM: ada={_island?.HasPane} mini={_mini?.HasPane} kendisi={own} oyun={other} camOyunda={_island?.Glass} " + string.Join(" | ", Log.Recent));
         game.Kill();
+        for (var i = 0; i < 40 && Overlay.Fullscreen(); i++) await Task.Delay(100);
+        await Task.Delay(1500);
+        File.WriteAllText(Path.Combine(folder, "window.png.oyunbildirim.txt"), $"OYUNDA: bekledi={waits} sonraAda={_island?.Notice?.Id == "oyun"} sonraMini={_mini?.Notice?.Id == "oyun"}");
+        _notices.Remove("oyun");
+        (_settings.NotifyIsland, _settings.NotifyMini) = (false, false);
         ShowMain();
         await Task.Delay(1200);
     }
@@ -917,6 +1076,7 @@ sealed class MainForm : Form
         base.OnFormClosing(e);
     }
 
+    [DllImport("winmm.dll", CharSet = CharSet.Unicode)] static extern bool PlaySoundW(string name, nint module, uint flags);
     [DllImport("user32.dll")] static extern void mouse_event(int flags, int x, int y, int data, nint extra);
     [DllImport("user32.dll")] static extern bool AddClipboardFormatListener(nint window);
     [DllImport("user32.dll")] static extern bool RemoveClipboardFormatListener(nint window);

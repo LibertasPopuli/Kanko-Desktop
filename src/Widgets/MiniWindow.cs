@@ -31,9 +31,11 @@ sealed class MiniWindow : Overlay
     {
         Views = pages;
         if (layoutChanged) _width = 0;
+        Busy = Fullscreen(Screen.FromPoint(_shown));
         Redraw();
     }
 
+    protected override bool TakesNotices => _settings.NotifyMini;
     protected override string? LastPage { get => _settings.MiniLastPage; set { _settings.MiniLastPage = value; _settings.Save(); } }
     public Point HitCenter(string id) { var a = Hits.Find(h => h.Id == id).Area; return PointToScreen(new Point((int)(a.X + a.Width / 2), (int)(a.Y + a.Height / 2))); }
 
@@ -51,16 +53,20 @@ sealed class MiniWindow : Overlay
         var note = !page.Clips || clips.Count > 0 ? null : _settings.Clip ? "Pano boş" : "Pano geçmişi kapalı";
         var extra = Math.Max(clips.Count, note is null ? 0 : 1);
         var values = page.Empty || cells.Count == 0 && !page.Tools && extra == 0 ? 1 : cells.Count;
+        var notice = Notice;
+        float width, told = 0;
         using (var g = CreateGraphics())
         {
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             float Need(PageView p) => Math.Max(S(p.Tools ? 270 : p.Clips ? 230 : 150), (p.Cells.Count == 0 ? 0 : p.Cells.Max(c => Math.Min(S(150), Measure(g, c.Label, plain)) + c.Values.Sum(v => gap + Measure(g, v.Value!, bold)))) + S(4) + left - pad);
             // Sayılar ya da sayfa değiştikçe pencere titremesin: genişlik bütün sayfalara yeter ve yalnızca büyür.
             _width = Math.Max(_width, Math.Max(DotsWidth(g), Views.Max(Need)) + 2 * pad);
+            width = notice is null ? _width : Math.Max(_width, S(300));
+            if (notice is not null) told = NoticeHeight(g, notice, width - 2 * pad) + S(18);
         }
         var top = values * row + (extra > 0 ? extra * row + (values > 0 ? S(9) : 0) : 0); // satırların boyu
-        float convert = page.Converts ? S(ConvertHeight) + S(12) : 0, send = page.Sends ? S(SendHeight(true)) + S(12) : 0, media = page.Media ? S(MediaHeight) + S(12) : 0;
-        var size = new Size((int)MathF.Ceiling(_width), (int)(top + S(18) + convert + send + media + (page.Tools ? values + extra > 0 ? S(2) : S(-4) : 0) + DotsHeight));
+        float convert = page.Converts ? S(ConvertHeight) + S(12) : 0, send = page.Sends ? S(SendHeight(true)) + S(12) : 0, media = page.Media ? S(MediaHeight) + S(12) : 0, timer = page.Timer ? S(TimerHeight) + S(12) : 0;
+        var size = new Size((int)MathF.Ceiling(width), (int)(told + top + S(18) + convert + send + media + timer + (page.Tools ? values + extra > 0 ? S(2) : S(-4) : 0) + DotsHeight));
         // Uzun bir sayfa ekranın altından taşacaksa pencere o sayfada yukarı kayar.
         var shown = _at;
         if (!_dragging) shown.Y = Math.Max(Math.Min(_at.Y, Screen.FromPoint(_at).Bounds.Bottom - size.Height), Math.Min(_at.Y, Screen.FromPoint(_at).Bounds.Top));
@@ -70,6 +76,14 @@ sealed class MiniWindow : Overlay
         {
             DrawGlass(g, size, S(20));
             DrawDots(g, size.Width, size.Height - S(9), 1);
+            // Bildirim sayfanın altına eklenir, üstündeki değerler yerinden oynamaz.
+            if (notice is not null)
+            {
+                var from = size.Height - DotsHeight - told;
+                using var line = new Pen(Color.FromArgb(44, 255, 255, 255));
+                g.DrawLine(line, pad, from, size.Width - pad, from);
+                DrawNotice(g, notice, new RectangleF(pad, from + S(8), size.Width - 2 * pad, told - S(18)), 1);
+            }
             if (page.Empty) Write(g, "Bu sayfa boş", plain, Soft, pad, S(12));
             for (var i = 0; i < cells.Count; i++)
             {
@@ -84,11 +98,12 @@ sealed class MiniWindow : Overlay
                 Icons.Draw(g, cells[i].Values[0].Group, Soft, pad, y + (row - icon) / 2, icon);
                 Write(g, cells[i].Label, plain, Soft, left, y + (row - plain.Height) / 2, right - left);
             }
-            var bottom = size.Height - DotsHeight - S(12);
+            var bottom = size.Height - DotsHeight - S(12) - told;
             RectangleF Box(float height) => new(pad, bottom - S(height), size.Width - 2 * pad, S(height));
             if (page.Sends) { DrawSend(g, Box(SendHeight(true)), plain, tiny, 1, true); bottom -= send; }
             if (page.Converts) { DrawConvert(g, Box(ConvertHeight), plain, tiny, 1); bottom -= convert; }
-            if (page.Media) DrawMedia(g, Box(MediaHeight), plain, tiny, 1);
+            if (page.Media) { DrawMedia(g, Box(MediaHeight), plain, tiny, 1); bottom -= media; }
+            if (page.Timer) DrawTimer(g, Box(TimerHeight), plain, tiny, 1);
             if (extra == 0) return;
             top = S(9) + values * row;
             if (values > 0) { using var line = new Pen(Color.FromArgb(44, 255, 255, 255)); g.DrawLine(line, pad, top + S(4), size.Width - pad, top + S(4)); top += S(9); }

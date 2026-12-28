@@ -1,6 +1,6 @@
 'use strict';
 const host = window.chrome?.webview;
-const app = { version: '', inventory: null, update: { state: 'checking' }, extras: { state: 'off' }, settings: { games: [] }, widgets: [], fps: { state: 'off' }, battery: [], reports: { items: [] }, clips: [], convert: { files: [], targets: [], results: [], mb: 5 }, send: { files: [], jobs: [], results: [], code: [], nets: [] }, clipQuery: '', clipFound: null, tabs: { island: { at: 'small' }, mini: { at: '' } }, root: 'home', tile: null, hour: [], help: new Set(), guide: 'home', settled: false, history: [], stats: new Map(), page: 'home', view: null, shape: '' };
+const app = { timers: { timers: [], reminders: [], waiting: [] }, timerName: '', remind: null, version: '', inventory: null, update: { state: 'checking' }, extras: { state: 'off' }, settings: { games: [] }, widgets: [], fps: { state: 'off' }, battery: [], reports: { items: [] }, clips: [], convert: { files: [], targets: [], results: [], mb: 5 }, send: { files: [], jobs: [], results: [], code: [], nets: [] }, clipQuery: '', clipFound: null, tabs: { island: { at: 'small' }, mini: { at: '' } }, root: 'home', tile: null, hour: [], help: new Set(), guide: 'home', settled: false, history: [], stats: new Map(), page: 'home', view: null, shape: '' };
 const send = m => host?.postMessage(m);
 const A = 'var(--a)', B = 'var(--b)';
 const paths = {
@@ -21,6 +21,7 @@ const paths = {
   board: 'M4 4h16v16H4zM8 8h5v5H8zM16 8v5M8 16h3M14 16h3',
   grid: 'M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z',
   battery: 'M4 8h13.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM21.5 10.8v2.4M6.2 11v2M9.4 11v2',
+  timer: 'M12 21a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM12 9.5v4l2.5 1.5M10 3h4M12 3v3',
   back: 'M15 5l-7 7 7 7',
   qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM7 7h.1M17 7h.1M7 17h.1M14 14h2.5v2.5H14zM20 14v2.5M14 20h2.5M20 20h-.1',
   mini: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM13.5 8.5h4.5v4h-4.5z',
@@ -158,6 +159,7 @@ const apps = {
   convert: { name: 'Dönüştür', icon: 'swap', live: () => app.convert.busy ? 'Dönüştürülüyor…' : app.convert.files.length ? `${app.convert.files.length} dosya bekliyor` : 'Dosyanı buraya bırak' },
   send: { name: 'QR Transfer', icon: 'qr', live: () => { const q = app.send, j = q.jobs[0]; return j ? `${j.incoming ? 'Telefondan geliyor' : 'Telefona gidiyor'}, ${pct(100 * j.done / Math.max(1, j.size))}` : q.on ? q.phones ? 'Telefon bağlı' : 'QR kod açık' : 'Telefonla dosya alıp gönder'; } },
   clip: { name: 'Pano', icon: 'clip', key: 'clip', label: 'Pano geçmişi', live: () => !app.settings.clip ? 'Kopyaladıklarını saklar' : app.settings.clipPaused ? 'Duraklatıldı' : app.clips.length ? app.clips.reduce((a, b) => b.time > a.time ? b : a).text.replace(/\s+/g, ' ') : 'Henüz bir şey kopyalanmadı' },
+  timer: { name: 'Zamanlayıcı', icon: 'timer', live: () => timerLive() },
   game: { name: 'Oyun', icon: 'game', key: 'report', label: 'Oyun raporu', live: () => { const r = app.reports.items[0]; return app.reports.active ? `${app.reports.active} açık` : r ? `${r.game}, ${duration(r.seconds)}` : app.settings.report ? 'Oyun bekleniyor' : 'Oyundan sonra özet çıkarır'; } },
   mini: { name: 'Mini pencere', icon: 'mini', key: 'mini', label: 'Mini pencere', live: () => app.settings.mini ? app.settings.miniPages?.length > 1 ? `Açık, ${app.settings.miniPages.length} sayfa` : 'Açık' : 'Hep üstte duran küçük gösterge' },
   island: { name: 'Ada', icon: 'island', key: 'island', label: 'Ada', live: () => app.settings.island ? app.settings.pages?.length > 1 ? `Açık, ${app.settings.pages.length} sayfa` : 'Açık' : 'Ekranın üstünde, fareyle büyür' },
@@ -408,6 +410,7 @@ const pages = {
         if (focus) document.getElementById(focus)?.focus();
       } };
   } },
+  timer: timerPage,
   game: { build() {
     const { active, items } = app.reports, on = app.settings.report;
     const intro = active ? `${active} açık, değerler kaydediliyor.` : on ? 'Oyun bekleniyor. En az 2 dakika süren oyunların raporu çıkar.' : 'Oyun raporu kapalı.';
@@ -429,11 +432,13 @@ const pages = {
     const v = app.settings, msg = h('p', { class: 'note' }), check = h('button', { class: 'btn', id: 'update-check', onclick: () => send('check') }, 'Güncelleme denetle'), go = h('button', { class: 'btn main', onclick: () => send('install') }, 'İndir ve yeniden başlat');
     const part = (name, ...kids) => h('section', {}, h('h2', {}, name), ...kids);
     return { el: [h('div', { class: 'settings' },
+      h('div', { class: 'column' },
       part('Çalışma şekli',
         toggle('tray', 'Tepside çalış', 'Pencereyi kapatınca saatin yanında çalışmaya devam eder.'),
         toggle('autostart', 'Windows ile birlikte aç', v.tray ? 'Bilgisayar açılınca tepside sessizce başlar.' : 'Bilgisayar açılınca pencere de açılır.', v.tray ? null : 'Pencere görünmeden sessizce başlaması için “Tepside çalış” seçeneğini de aç.')),
       part('Kablosuz cihazlar', toggle('battery', 'Pillerini göster', 'Fare, klavye ve kulaklık gibi cihazların pilini okur, Donanım’da gösterir.', 'Bluetooth cihazların ve Logitech, Razer, SteelSeries, Corsair, HyperX, JBL gibi markaların USB alıcılı birçok modelinin pili okunur.'),
-        v.battery && !app.battery.length ? h('p', { class: 'note' }, 'Şu anda bağlı kablosuz cihaz bulunamadı.') : null),
+        v.battery && !app.battery.length ? h('p', { class: 'note' }, 'Şu anda bağlı kablosuz cihaz bulunamadı.') : null)),
+      part('Bildirimler', ...notifyPart(v)),
       part('Güncelleme', msg, h('div', { class: 'actions' }, go, check, h('button', { class: 'btn', id: 'show-news', onclick: () => welcome(true) }, 'Yenilikleri göster'))),
       extrasCard(),
       part('Hakkında', h('p', { class: 'note' }, 'Uygulama donanımı yalnızca okur, hiçbir ayarını değiştirmez. İnternete yalnızca güncellemeler ve sürücü kurulumu için bağlanır.'), h('div', { class: 'actions' }, h('button', { class: 'btn', id: 'repo', onclick: () => send('repo') }, 'GitHub sayfasını aç'))))],
@@ -658,7 +663,8 @@ function shapeOf(x) {
   if (app.page === 'home') base.push(known(x), cpuTemp(x) === undefined);
   if (app.page === 'apps') base.push(app.settings.clip, app.settings.report, app.settings.mini, app.settings.island);
   if (app.page === 'guide') base.push(app.settings.island, app.settings.mini, app.settings.clip, app.settings.report);
-  if (app.page === 'settings') base.push(app.settings.battery, app.battery.length, app.settings.tray, app.settings.autostart);
+  if (app.page === 'settings') base.push(app.settings.battery, app.battery.length, app.settings.tray, app.settings.autostart, app.settings.island, app.settings.mini, ['Corner', 'Island', 'Mini', 'Sound'].map(k => app.settings['notify' + k]));
+  if (app.page === 'timer') base.push(app.timers, canNotify(app.settings), app.settings.tray, new Date().getDate());
   if (['mini', 'island'].includes(app.page)) base.push(app.settings, app.widgets, app.fps, x.fans?.rpm.filter(Boolean).length);
   if (app.page === 'clip') base.push(app.settings.clip, app.settings.clipPaused, app.settings.tray, app.settings.clipDays);
   if (app.page === 'convert') base.push({ ...app.convert, mb: 0 }, tools.open); // sınır değişince sayfa kurulmaz, yoksa o sırada basılan düğme boşa gider
@@ -705,6 +711,9 @@ function receive(m) {
   else if (m.type === 'tools') { app.guide = null; open('convert'); openTools(true); }
   else if (m.type === 'convert') { if (tools.open && app.convert.busy && !m.busy) setTimeout(() => document.querySelector('.clips.done')?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 60); app.convert = m; if (tools.open) toolSync(); if (['convert', 'home', 'apps'].includes(app.page)) draw(); }
   else if (m.type === 'send') { app.send = m; m.at = Date.now(); if (['send', 'home', 'apps'].includes(app.page)) draw(); }
+  else if (m.type === 'timers') { app.timers = m; if (['timer', 'apps'].includes(app.page)) draw(); }
+  else if (m.type === 'reminded') reminded(m);
+  else if (m.type === 'open') { if (pages[m.page]) open(m.page); }
   else if (m.type === 'extras') { app.extras = m; draw(); }
   else if (m.type === 'update') { app.update = m; banner(); if (app.page === 'settings') draw(); }
 }
@@ -715,7 +724,7 @@ function moveFanNames() {
     if (old) { localStorage.removeItem('fan' + i); if (!app.settings.fanNames?.[i]) send(`fan-name:${i}:${old}`); }
   }
 }
-sky.update(); nav(); draw();
+app.remind = freshForm(); sky.update(); nav(); draw();
 setInterval(() => { if (!document.hidden) sky.update(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { sky.update(); draw(); } });
 if (host) { host.addEventListener('message', e => receive(e.data)); send('ready'); }

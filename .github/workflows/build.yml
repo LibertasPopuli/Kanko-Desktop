@@ -37,7 +37,7 @@ jobs:
           Add-Type -AssemblyName System.Drawing, System.Windows.Forms
           $watch = [Diagnostics.Stopwatch]::StartNew()
           while (-not $p.WaitForExit(150)) {
-            if ($watch.Elapsed.TotalSeconds -gt 280) { $p.Kill(); throw 'Zaman aşımı' }
+            if ($watch.Elapsed.TotalSeconds -gt 330) { $p.Kill(); throw 'Zaman aşımı' }
             foreach ($f in Get-ChildItem test/*.cek) {
               $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
               $bmp = [Drawing.Bitmap]::new($b.Width, 330)
@@ -76,6 +76,10 @@ jobs:
           if ($qr -notmatch 'izin=True acildi=True kod=true indirdi=True geldi=True') { throw 'QR Transfer doğru çalışmıyor' }
           netsh advfirewall firewall show rule name="Kanko QR Transfer"
           foreach ($f in 'ada-qr-kapali','ada-qr','ada-qr-geldi','mini-qr','qr-sayfasi') { Show-Image $f }
+          $zaman = (Get-Content test/window.png.zaman.txt, test/window.png.oyunbildirim.txt -Raw -Encoding utf8) -join "`n"
+          $zaman
+          foreach ($f in 'ada-zaman','mini-zaman','ada-bildirim','mini-bildirim','zaman-sayfasi') { if (Test-Path test/$f.png) { Show-Image $f } }
+          if ($zaman -match '=False|=false' -or $zaman -notmatch 'minidenKapandi=True' -or $zaman -notmatch 'sonraMini=True') { throw 'Zamanlayıcı ya da bildirimler doğru çalışmıyor' }
           $medya = Get-Content test/window.png.medya.txt -Raw -Encoding utf8
           $medya
           foreach ($f in 'ada-medya-bos','ada-medya','mini-medya','mini-sayfa') { if (Test-Path test/$f.png) { Show-Image $f } }

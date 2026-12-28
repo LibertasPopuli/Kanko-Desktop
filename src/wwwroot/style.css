@@ -343,3 +343,15 @@ input.mb { width: 68px; color: var(--ink); }
 input.stamp { width: 150px; color: var(--ink); }
 .lockrow p { overflow-wrap: anywhere; } .clips.done { margin-top: 24px; }
 @media (prefers-reduced-motion: reduce) { .sheetbox img { transition: none; } }
+
+/* Zamanlayıcı ve bildirimler */
+.timer2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 32px 56px; margin-bottom: 28px; } .timer2 > section { min-width: 0; }
+.timer2 .actions { margin-top: 0; } .timer2 .addrow { margin: 14px 0 22px; max-width: none; } .timer2 .addrow .limit { flex: none; } .timer2 .addrow .mb { flex: none; width: 64px; }
+.trow { align-items: center; gap: 16px; } .trow .body { padding: 13px 0; cursor: default; } .trow strong { display: block; font-weight: 500; overflow-wrap: anywhere; } .trow small { color: var(--soft); font-size: 14px; } .trow .side { padding: 0; }
+.left { flex: none; min-width: 76px; font-size: 25px; font-weight: 300; font-feature-settings: "tnum"; } .left.off { color: var(--soft); }
+.remind { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 22px; } .remind .wide { flex: 1 1 100%; min-width: 0; } .remind .bad { flex: 1 1 100%; }
+.fld { display: grid; gap: 6px; } .fld span { color: var(--soft); font-size: 14px; }
+.due { margin-bottom: 26px; } .due .trow { padding: 4px 18px; border: 1px solid var(--acc); border-radius: 18px; background: var(--up); margin-bottom: 10px; } .due strong { font-size: 17px; }
+.under { margin: 10px 0 0; font-size: 14px; }
+.column { display: grid; gap: 36px; align-content: start; } .nowhere { color: var(--acc); font-weight: 500; margin: 14px 0 22px; }
+.fld input, .fld select { height: 42px; }

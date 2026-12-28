@@ -86,6 +86,7 @@ static class Program
             "FPS=–0|İşlemci=%400|Bellek=%500,16,0 GB0|C: disk=%951|C: D: sıcaklık=41°0|Arka=900 RPM0|Fare=%151", "gösterge içeriği");
 
         TestPower(s);
+        TestTime();
         TestBatteries();
         TestClips();
         TestDocuments();
@@ -180,10 +181,11 @@ static class Program
         using (System.Text.Json.JsonDocument was = System.Text.Json.JsonDocument.Parse(old), now = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(kept, Json)))
             foreach (var p in was.RootElement.EnumerateObject().Where(p => !p.Name.EndsWith("PageAdded")))
                 Check(now.RootElement.TryGetProperty(p.Name, out var v) && System.Text.Json.JsonElement.DeepEquals(v, p.Value), "güncelleme ayarı değiştirmemeli: " + p.Name);
+        Check(kept is { NotifyCorner: true, NotifyIsland: false, NotifyMini: false, NotifySound: false } && Settings.Parse("{\"tray\":false}").Upgrade().NotifyCorner == false, "güncelleme sonrası bildirimler eskisi gibi gelmeli");
         Check(kept.MiniPages is [{ Id: "mini", Name: "Genel", Items: ["cpuLoad", "clip"] }], "mini pencere güncellemeden sonra aynı kalmalı");
         // İlk kurulum: her şey kapalı ve boş.
         var fresh = Settings.Fresh().Upgrade();
-        Check(fresh is { FirstRun: true, Tray: false, Mini: false, Island: false, Report: false, Battery: false, Clip: false, IslandSmall: [], Pages: [{ Items: [] }], MiniPages: [{ Items: [] }], WantsFps: false }, "ilk kurulumda her şey kapalı olmalı");
+        Check(fresh is { NotifyCorner: false, NotifyIsland: false, NotifyMini: false, NotifySound: false, FirstRun: true, Tray: false, Mini: false, Island: false, Report: false, Battery: false, Clip: false, IslandSmall: [], Pages: [{ Items: [] }], MiniPages: [{ Items: [] }], WantsFps: false }, "ilk kurulumda her şey kapalı olmalı");
 
         var s = new Settings { IslandBig = ["mem", "fps"], Island = true, Pages = [] }.Upgrade();
         Check(s.Pages is [{ Name: "Genel", Items: ["mem", "fps"] }] && s.WantsFps, "eski ada ayarı ilk sayfaya taşınmalı");
@@ -357,6 +359,49 @@ static class Program
             Check((await Run([u, w], new("images"))).All(r => r.Error is null && (File.Exists(r.Output) || Directory.EnumerateFiles(r.Output!).Any())), "belgeden resim çıkarma");
         }
         finally { temp.Delete(true); }
+    }
+
+    static void TestTime()
+    {
+        static long At(string t) => new DateTimeOffset(DateTime.Parse(t, System.Globalization.CultureInfo.InvariantCulture)).ToUnixTimeMilliseconds();
+        static string Next(string at, string repeat, int day, string now) => DateTimeOffset.FromUnixTimeMilliseconds(Alerts.TimeDesk.After(At(at), repeat, day, At(now))).LocalDateTime.ToString("yyyy-MM-dd HH:mm");
+        Check(Next("2026-12-28 09:00", "day", 28, "2026-12-28 09:00") == "2026-12-29 09:00" && Next("2026-01-05 09:00", "day", 5, "2026-12-28 10:00") == "2026-12-29 09:00", "her gün");
+        Check(Next("2026-12-25 09:00", "weekday", 25, "2026-12-25 09:00") == "2026-12-28 09:00" && Next("2026-01-05 09:00", "weekday", 5, "2027-01-02 12:00") == "2027-01-04 09:00", "hafta içi");
+        Check(Next("2026-12-28 09:00", "week", 28, "2027-01-05 09:00") == "2027-01-11 09:00", "her hafta");
+        Check(Next("2027-01-31 09:00", "month", 31, "2027-01-31 09:00") == "2027-02-28 09:00" && Next("2027-02-28 09:00", "month", 31, "2027-02-28 09:00") == "2027-03-31 09:00", "her ay, 31'i olmayan ay");
+
+        var folder = Directory.CreateTempSubdirectory("kanko-test-");
+        try
+        {
+            var file = Path.Combine(folder.FullName, "h.dat");
+            var now = At("2026-12-28 10:00");
+            List<Alerts.Due> rung = [];
+            Alerts.TimeDesk Desk() => new(file, () => { }, d => rung.AddRange(d), () => now);
+            var t = Desk();
+            t.Start(5 * 60_000, " çay  demle "); t.Start(60_000); t.Pause(t.Timers[1].Id);
+            Check(t.Save(null, "", new(2026, 12, 29, 9, 0, 0), "none") is not null && t.Save(null, "geç", new(2026, 12, 28, 9, 0, 0), "none") is not null, "eksik ya da geçmiş hatırlatıcı");
+            Check(t.Save(null, "Müvekkil toplantısı", new(2026, 12, 28, 10, 3, 0), "none") is null && t.Save(null, "Yedek al", new(2026, 12, 28, 9, 0, 0), "day") is null && t.Reminders[0].Text == "Müvekkil toplantısı" && t.Reminders[1].At == At("2026-12-29 09:00"), "hatırlatıcı ekleme");
+            now += 4 * 60_000; t.Tick(); t.Tick();
+            Check(rung is [{ Text: "Müvekkil toplantısı", Timer: false }] && t.Reminders.Count == 1 && t.Timers.Count == 2, "hatırlatıcı bir kez çalmalı");
+            t.Snooze(t.Waiting[0].Id);
+            now += 60_000; t.Tick();
+            Check(rung.Count == 2 && rung[1] is { Text: "çay demle", Timer: true, Late: false } && t.Timers is [{ Left: 60_000 }] && t.Reminders[0].At == now + 4 * 60_000, "geri sayım, duraklatma ve erteleme");
+            Check(!System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(file)).Contains("vekkil"), "hatırlatıcılar şifreli olmalı");
+            now += 26 * 60 * 60_000; t = Desk(); t.Tick();
+            Check(rung.Count == 4 && rung[2].Late && rung[3] is { Text: "Yedek al", Late: true } && t.Waiting.Count == 3 && t.Reminders is [{ Text: "Yedek al" }] && t.Reminders[0].At == At("2026-12-30 09:00"), "kapalıyken kaçan hatırlatıcı");
+            t.Done(t.Waiting[0].Id);
+            Check(Desk().Waiting.Count == 2, "kapatılan bildirim geri gelmemeli");
+            Check(Alerts.TimeDesk.Clock(299_100) == "5:00" && Alerts.TimeDesk.Clock(3_661_000) == "1:01:01" && Alerts.TimeDesk.Span(5_400_000) == "1 saat 30 dakika", "süre yazıları");
+        }
+        finally { folder.Delete(true); }
+        int first = 0;
+        var desk = new Alerts.NoticeDesk(() => { }, () => first++);
+        Alerts.Notice a = new("a", "A", "", true, []), b = new("b", "B", "", false, []);
+        desk.Add(a); desk.Add(a); desk.Add(b);
+        desk.Shown(a); desk.Shown(a); desk.Shown(b); desk.Tick();
+        Check(desk.Count == 2 && first == 1 && desk.Now == a, "bildirim sırası");
+        desk.DropPassing(); desk.Remove("a");
+        Check(desk.Now is null, "bildirimlerin kapanması");
     }
 
     static void TestBatteries()

@@ -14,14 +14,15 @@ record PageView(string Id, string Name, List<Cell> Cells, List<string> Items)
     public bool Converts => Items.Contains(WidgetData.Convert);
     public bool Sends => Items.Contains(WidgetData.Send);
     public bool Media => Items.Contains(WidgetData.Media);
-    public bool Tools => Converts || Sends || Media;
+    public bool Timer => Items.Contains(WidgetData.Timer);
+    public bool Tools => Converts || Sends || Media || Timer;
     public bool Empty => Cells.Count == 0 && !Clips && !Tools;
 }
 
 static class WidgetData
 {
     static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
-    public const string Fps = "fps", Clip = "clip", Convert = "convert", Send = "send", Media = "media";
+    public const string Fps = "fps", Clip = "clip", Convert = "convert", Send = "send", Media = "media", Timer = "timer";
 
     static string? F(double? v, string unit, string before = "", int digits = 0) => v is { } x && double.IsFinite(x) ? before + x.ToString("N" + digits, Tr) + unit : null;
     static int Heat(double? v, double warm, double hot) => v >= hot ? 2 : v >= warm ? 1 : 0;
@@ -35,7 +36,7 @@ static class WidgetData
     }
 
     /// <summary>Şu anda seçilebilen bütün değerler, gösterilecekleri sırayla.</summary>
-    public static List<WidgetItem> Catalog(Sample s, KeyValues k, List<BatterySample> batteries, Func<int, string> fanName)
+    public static List<WidgetItem> Catalog(Sample s, KeyValues k, List<BatterySample> batteries, Func<int, string> fanName, string? countdown = null)
     {
         var gpu = s.Gpus.MaxBy(g => g.Sensors.Count)?.Sensors;
         double? vram = KeyValues.Pick(gpu, "SmallData", "gpu memory used", "dedicated memory used"), gpuFan = KeyValues.Pick(gpu, "Fan", "fan");
@@ -45,8 +46,10 @@ static class WidgetData
             new(Convert, "tool", "Dönüştür", "Dönüştür", "Dönüştür", null),
             new(Send, "tool", "QR Transfer", "QR", "QR Transfer", null),
             new(Media, "tool", "Medya", "Medya", "Medya", null),
+            new(Timer, "tool", "Zamanlayıcı", "Zamanlayıcı", "Zamanlayıcı", null),
             new("time", "time", "Saat", "", "Saat", DateTime.Now.ToString("HH:mm", Tr)), // küçük adada saat kendini anlatır, adı yazılmaz
             new("date", "date", "Tarih", "", "Tarih", DateTime.Now.ToString("d MMM ddd", Tr)),
+            new("countdown", "countdown", "Geri sayım", "", "Geri sayım", countdown), // yalnızca geri sayım sürerken görünür
             new(Fps, "fps", "FPS", "FPS", "FPS", F(k.Fps, "")),
             new("cpuTemp", "cpu", "İşlemci", "CPU", "Sıcaklık", F(k.CpuTemp, "°"), Heat(k.CpuTemp, 80, 92), true),
             new("cpuLoad", "cpu", "İşlemci", "CPU", "Kullanım", F(k.CpuLoad, "", "%")),

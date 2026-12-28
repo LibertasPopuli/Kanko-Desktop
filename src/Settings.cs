@@ -3,7 +3,7 @@ using Microsoft.Win32;
 
 namespace Kanko;
 
-/// <summary>Adanın ya da mini pencerenin bir sayfası. Items: gösterge anahtarları ve araçlar (clip, convert, send, media).</summary>
+/// <summary>Adanın ya da mini pencerenin bir sayfası. Items: gösterge anahtarları ve araçlar (clip, convert, send, media, timer).</summary>
 sealed record IslandPage(string Id, string Name, List<string> Items);
 
 /// <summary>
@@ -44,6 +44,11 @@ sealed class Settings
     /// <summary>Boşsa Belgeler\Kanko Desktop\Dönüştürülenler.</summary>
     public string? ConvertFolder { get; set; }
     public double ConvertMb { get; set; } = 5;
+    // Bildirimin çıkacağı yerler. NotifyCorner 1.12 ve öncesinde yoktu; o sürümlerde sağ alt bildirim tepsi açıkken gelirdi, Upgrade aynısını korur.
+    public bool? NotifyCorner { get; set; }
+    public bool NotifyIsland { get; set; }
+    public bool NotifyMini { get; set; }
+    public bool NotifySound { get; set; }
     public int ClipDays { get; set; } = 7;
     public bool IslandHide { get; set; }
     public bool IslandHideFullscreen { get; set; } = true;
@@ -62,7 +67,7 @@ sealed class Settings
         System.IO.File.Exists(File) ? Parse(System.IO.File.ReadAllText(File)) : Fresh()).Upgrade();
 
     /// <summary>Uygulamayı ilk kez kuranın ayarları: hiçbir özellik açık, hiçbir değer seçili değil.</summary>
-    public static Settings Fresh() => new() { FirstRun = true, Battery = false, MiniItems = [], IslandSmall = [], IslandBig = [] };
+    public static Settings Fresh() => new() { FirstRun = true, Battery = false, NotifyCorner = false, MiniItems = [], IslandSmall = [], IslandBig = [] };
 
     public static Settings Parse(string json)
     {
@@ -76,6 +81,7 @@ sealed class Settings
     {
         if (Pages.Count == 0) Pages = [new("genel", "Genel", IslandBig)];
         if (MiniPages.Count == 0) MiniPages = [new("mini", "Genel", MiniItems)];
+        NotifyCorner ??= Tray;
         return this;
     }
 
