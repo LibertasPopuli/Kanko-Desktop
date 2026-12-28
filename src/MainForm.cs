@@ -819,7 +819,7 @@ sealed class MainForm : Form
         await Slide("island", "island", 30); await Slide("mini", "mini", 30);
         var back30 = Math.Abs(Alpha(island) - a0) <= 2 && Math.Abs(Alpha(mini) - m0) <= 2;
         var ok = adaStill && miniStill && a1 < a0 - 40 && Math.Abs(m1 - m0) <= 2 && Math.Abs(a2 - a1) <= 2 && m2 < m0 - 60 && saved && a3 > 245 && m3 < m0 && m3 > m2 && back30;
-        return (ok ? "TAMAM" : "HATA") + $" adaSabit={adaStill} miniSabit={miniStill} ada={a0}>{a1}>{a2}>{a3} mini={m0}>{m1}>{m2}>{m3} kayit={saved} geri={back30}";
+        return (ok ? "TAMAM" : "HATA") + $" adaSabit={adaStill} miniSabit={miniStill} ada={a0}>{a1}>{a2}>{a3} mini={m0}>{m1}>{m2}>{m3} kayit={saved} geri={back30} destek={Overlay.Effects}";
     }
 
     /// <summary>Otomatik test: Ayarlar'dan İngilizce seçilince sayfa, ada, mini pencere, tepsi ve telefon sayfası değişmeli; ayarlar ve kullanıcının adları kalmalı, Türkçeye dönülebilmeli.</summary>

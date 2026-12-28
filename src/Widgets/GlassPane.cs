@@ -65,9 +65,10 @@ sealed class GlassPane : NativeWindow, IDisposable
         finally { foreach (var p in new[] { target, interop, unknown }) if (p != 0) Marshal.Release(p); }
     }
 
-    /// <summary>Camı owner penceresinin tam altına koyar.</summary>
-    public void Place(nint owner, Point at, Size size, float radius)
+    /// <summary>Camı owner penceresinin tam altına koyar. strength: 1 tam cam, azaldıkça arkası olduğu gibi görünür.</summary>
+    public void Place(nint owner, Point at, Size size, float radius, float strength)
     {
+        if (_visual.Opacity != strength) _visual.Opacity = strength;
         if (_last != (at, size, radius))
         {
             _last = (at, size, radius);

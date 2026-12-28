@@ -586,6 +586,9 @@ abstract partial class Overlay : Form
     public bool Glass = true;
     /// <summary>Windows ayarlarında "Saydamlık efektleri" kapalıysa cam da kapanır.</summary>
     static bool Transparency => Log.Try("Saydamlık ayarı", true, () => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 1) is not 0);
+    /// <summary>Pil tasarrufunda ya da güçsüz ekran kartında Windows bulanıklık yerine siyah verir; o zaman cam hiç kullanılmaz.</summary>
+    public static bool Effects => Log.Try("Saydamlık desteği", true, () => (_ui ??= new()).AdvancedEffectsEnabled);
+    static Windows.UI.ViewManagement.UISettings? _ui;
     bool _blurred;
     readonly bool _transparency = Transparency;
 
@@ -601,6 +604,7 @@ abstract partial class Overlay : Form
         var box = new RectangleF(.5f, .5f, size.Width - 1, size.Height - 1);
         using var shape = Rounded(box, radius);
         double usual = _blurred ? Sky.Dark ? 206 : 176 : 238, clear = Math.Clamp(Clear, 0, 100);
+        // Cam katmanı da aynı oranda incelir (Backdrop), böylece bulanıklık veremeyen bilgisayarda da saydamlaşır, siyaha dönmez.
         var alpha = (int)Math.Round(clear <= 30 ? 255 + (usual - 255) * clear / 30 : usual + (26 - usual) * (clear - 30) / 70);
         _shade = (float)Math.Clamp((usual - alpha) / (usual - 26), 0, 1);
         using var fill = new LinearGradientBrush(new RectangleF(0, -1, size.Width, size.Height + 2), Color.FromArgb(alpha, glass), Color.FromArgb(alpha, Sky.Mix(glass, horizon, Sky.Dark ? .1 : .2)), 90f);
@@ -615,8 +619,8 @@ abstract partial class Overlay : Form
     public bool HasPane => _pane is not null;
     void Backdrop(Point at, Size size, float radius, bool visible)
     {
-        _blurred = visible && Glass && _transparency && (_pane ??= GlassPane.Create()) is not null;
-        if (_blurred) _pane!.Place(Handle, at, size, radius); else _pane?.Hide();
+        _blurred = visible && Glass && _transparency && Effects && (_pane ??= GlassPane.Create()) is not null;
+        if (_blurred) _pane!.Place(Handle, at, size, radius, Math.Clamp((100 - Clear) / 70f, 0, 1)); else _pane?.Hide();
     }
 
     /// <summary>Öndeki pencere bir ekranı tümüyle kaplıyor mu? screen boşsa bütün ekranlara bakılır.</summary>
