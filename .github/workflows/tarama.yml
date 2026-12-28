@@ -34,13 +34,13 @@ jobs:
           # Tarayıcının doğru çalıştığını gösteren zararsız standart sınama dosyası
           $e = 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
           [IO.File]::WriteAllText("$d\eicar.txt", $e)
-          foreach ($v in 'v1.14.0', 'v1.13.0', 'v1.12.0') {
+          foreach ($v in 'v1.14.1', 'v1.14.0') {
             gh release download $v -R ${{ github.repository }} -p '*Setup.exe' -O "$d\$v.exe"
             Set-Content "$d\$v.exe" -Stream Zone.Identifier "[ZoneTransfer]`r`nZoneId=3"
           }
-          gh release download v1.14.0 -R ${{ github.repository }} -p '*Portable.zip' -O "$d\p.zip"
+          gh release download v1.14.1 -R ${{ github.repository }} -p '*Portable.zip' -O "$d\p.zip"
           Expand-Archive "$d\p.zip" "$d\icerik"
-          foreach ($f in 'eicar.txt', 'v1.14.0.exe', 'v1.13.0.exe', 'v1.12.0.exe', 'icerik') {
+          foreach ($f in 'eicar.txt', 'v1.14.1.exe', 'v1.14.0.exe', 'icerik') {
             Uyan
             "=== TARA $f"
             & $mp -Scan -ScanType 3 -File "$d\$f" -DisableRemediation | Select-Object -Last 14
