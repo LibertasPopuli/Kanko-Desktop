@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-using System.Text;
 using Kanko.Clip;
 using Kanko.Documents;
 
@@ -50,7 +48,7 @@ sealed class Island : Overlay
         _small = small;
         _pages = pages;
         if (layoutChanged) _smallWidth = 0;
-        _covered = _settings.IslandHideFullscreen && FullscreenOn(Target);
+        _covered = _settings.IslandHideFullscreen && Fullscreen(Target);
         Redraw();
     }
 
@@ -124,10 +122,11 @@ sealed class Island : Overlay
     }
 
     static float Ease(float t) => 1 - MathF.Pow(1 - t, 3); // yatay hareket olmadan yumuşak yavaşlama
-    float TileWidth => S(168);
-    float TileHeight => S(46);
-    float Pad => S(18);
-    float TabsHeight => _pages.Count > 1 ? S(34) : 0;
+    float TileWidth => S(172);
+    float TileHeight => S(74); // aradaki boşlukla
+    float Gap => S(8);
+    float Pad => S(16);
+    float TabsHeight => _pages.Count > 1 ? S(40) : 0;
     Graphics Canvas() { var g = CreateGraphics(); g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit; return g; }
 
     float TabsWidth(Graphics g)
@@ -141,7 +140,7 @@ sealed class Island : Overlay
     {
         var cols = Math.Clamp(page.Cells.Count, 1, Columns);
         var rows = (page.Cells.Count + cols - 1) / cols;
-        float width = cols * TileWidth + 2 * Pad - S(20), height = rows * TileHeight;
+        float width = cols * TileWidth + 2 * Pad - Gap, height = rows * TileHeight;
         if (page.Clips)
         {
             width = Math.Max(width, S(_settings.Clip && _clips.Pinned.Any() ? 620 : 440));
@@ -153,7 +152,7 @@ sealed class Island : Overlay
             height += S(ConvertHeight) + (height > 0 ? S(12) : S(4));
         }
         else if (rows == 0 && !page.Clips) { width = S(300); height = TileHeight; }
-        return new(Math.Max(width, TabsWidth(g)), height + TabsHeight + 2 * S(12));
+        return new(Math.Max(width, TabsWidth(g)), height + TabsHeight + S(22));
     }
 
     int ClipRowCount => _settings.Clip ? Math.Clamp(Math.Max(_clips.Recent.Take(ClipRows).Count(), _clips.Pinned.Take(ClipRows).Count()), 1, ClipRows) : 1;
@@ -161,14 +160,14 @@ sealed class Island : Overlay
     public override void Redraw()
     {
         if (!Visible) return;
-        using Font bold = Bold(13), plain = Plain(12);
-        float gap = S(14), inner = S(5), smallHeight = S(28);
+        using Font bold = Bold(14), plain = Plain(12.5f);
+        float gap = S(16), inner = S(5), smallHeight = S(32);
         float need, t = Ease(_open), turn = Ease(_turn);
         var page = _pages.Count > 0 ? _pages[Current] : new("", "", [], false, false);
         SizeF big;
         using (var g = Canvas())
         {
-            need = _small.Sum(c => Measure(g, c.Short, plain) + c.Values.Sum(v => inner + Measure(g, v.Value!, bold))) + Math.Max(0, _small.Count - 1) * gap + S(30);
+            need = _small.Sum(c => Measure(g, c.Short, plain) + c.Values.Sum(v => inner + Measure(g, v.Value!, bold))) + Math.Max(0, _small.Count - 1) * gap + S(36);
             _smallWidth = Math.Max(_smallWidth, need);
             big = PageSize(g, page);
             if (turn < 1) big = new(_turnFrom.Width + (big.Width - _turnFrom.Width) * turn, _turnFrom.Height + (big.Height - _turnFrom.Height) * turn);
@@ -180,18 +179,15 @@ sealed class Island : Overlay
         var hidden = _covered && !ForceOpen || Tiny && _open == 0;
         _bounds = hidden ? Rectangle.Empty : new Rectangle(at, size);
         Hits.Clear();
-        Render(at, size, g =>
+        var radius = S(16) + S(12) * t;
+        Render(at, size, radius, !hidden, g =>
         {
             if (hidden) return; // tamamen saydam
-            using var shape = Rounded(new RectangleF(.5f, .5f, size.Width - 1, size.Height - 1), S(14) + S(8) * t);
-            using var fill = new SolidBrush(Color.FromArgb(248, 12, 11, 10));
-            using var pen = new Pen(Color.FromArgb(56, 49, 42));
-            g.FillPath(fill, shape);
-            g.DrawPath(pen, shape);
+            DrawGlass(g, size, radius);
             var smallAlpha = Tiny ? 0 : 1 - t * 2.5f;
             if (smallAlpha > 0)
             {
-                var x = (size.Width - (need - S(30))) / 2;
+                var x = (size.Width - (need - S(36))) / 2;
                 foreach (var c in _small)
                 {
                     Write(g, c.Short, plain, Fade(Soft, smallAlpha), x, (smallHeight - plain.Height) / 2);
@@ -224,15 +220,15 @@ sealed class Island : Overlay
         {
             var index = i;
             var id = "tab:" + _pages[i].Id;
-            var r = new RectangleF(x, S(9), Measure(g, _pages[i].Name, f) + S(22), S(24));
+            var r = new RectangleF(x, S(11), Measure(g, _pages[i].Name, f) + S(22), S(27));
             var on = i == Current;
             if (on || Hover == id)
             {
-                using var shape = Rounded(r, S(12));
-                using var fill = new SolidBrush(Fade(Color.FromArgb(on ? 40 : 20, 255, 255, 255), alpha));
+                using var shape = Rounded(r, S(13.5f));
+                using var fill = new SolidBrush(Fade(Color.FromArgb(on ? 255 : 34, 255, 255, 255), alpha));
                 g.FillPath(fill, shape);
             }
-            Write(g, _pages[i].Name, f, Fade(on ? Ink : Soft, alpha), x + S(11), r.Y + (r.Height - f.Height) / 2);
+            Write(g, _pages[i].Name, f, Fade(on ? OnWhite : Soft, alpha), x + S(11), r.Y + (r.Height - f.Height) / 2);
             Hits.Add((r, id, () => ShowPage(index)));
             x += r.Width;
         }
@@ -240,21 +236,25 @@ sealed class Island : Overlay
 
     void DrawPage(Graphics g, PageView page, float width, float alpha)
     {
-        using Font plain = Plain(12), text = Plain(13), value = Bold(16);
+        using Font plain = Plain(12.5f), text = Plain(13.5f), value = Plain(21);
+        using var plate = new SolidBrush(Fade(Color.FromArgb(24, 255, 255, 255), alpha));
         var top = S(12) + TabsHeight;
-        if (page.Cells.Count == 0 && page is { Clips: false, Converts: false }) { Write(g, "Bu sayfa boş. Ayarlar'dan bir şeyler ekle.", plain, Fade(Soft, alpha), Pad, top + S(12)); return; }
+        if (page.Cells.Count == 0 && page is { Clips: false, Converts: false }) { Write(g, "Bu sayfa boş. Uygulamalar, Ada bölümünden bir şeyler ekle.", plain, Fade(Soft, alpha), Pad, top + S(12)); return; }
         var cols = Math.Clamp(page.Cells.Count, 1, Columns);
         // Pano ya da sekmeler sayfayı genişletince kutular alana yayılır.
-        var tile = (width - 2 * Pad + S(20)) / cols;
+        var tile = (width - 2 * Pad + Gap) / cols;
         for (var i = 0; i < page.Cells.Count; i++)
         {
-            float x = Pad + i % cols * tile, y = top + i / cols * TileHeight, w = tile - S(20);
-            Write(g, page.Cells[i].Label, plain, Fade(Soft, alpha), x, y + S(3), w);
+            var plateBox = new RectangleF(Pad + i % cols * tile, top + i / cols * TileHeight, tile - Gap, TileHeight - Gap);
+            using (var shape = Rounded(plateBox, S(16))) g.FillPath(plate, shape);
+            float x = plateBox.X + S(13), y = plateBox.Y, w = plateBox.Width - S(26);
+            Icons.Draw(g, page.Cells[i].Values[0].Group, Fade(Soft, alpha), x, y + S(10), S(15));
+            Write(g, page.Cells[i].Label, plain, Fade(Soft, alpha), x + S(21), y + S(9), w - S(21));
             var vx = x;
             using var f = Fit(g, page.Cells[i], w, value);
             foreach (var v in page.Cells[i].Values)
             {
-                Write(g, v.Value!, f, Fade(LevelColor(v.Level), alpha), vx, y + S(20), x + w - vx + S(4));
+                Write(g, v.Value!, f, Fade(LevelColor(v.Level), alpha), vx, y + S(30), x + w - vx + S(4));
                 vx += Measure(g, v.Value!, f) + S(9);
             }
         }
@@ -286,21 +286,5 @@ sealed class Island : Overlay
         return new Font(f.FontFamily, Math.Max(S(10), f.Size * Math.Min(1, width / Math.Max(1, need))), GraphicsUnit.Pixel);
     }
 
-    static bool FullscreenOn(Screen screen)
-    {
-        var w = GetForegroundWindow();
-        if (w == 0 || !GetWindowRect(w, out var r)) return false;
-        var name = new StringBuilder(64);
-        GetClassNameW(w, name, 64);
-        if (name.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd") return false; // masaüstü
-        var b = screen.Bounds;
-        return r.Left <= b.Left && r.Top <= b.Top && r.Right >= b.Right && r.Bottom >= b.Bottom;
-    }
-
     protected override void Dispose(bool disposing) { if (disposing) _timer.Dispose(); base.Dispose(disposing); }
-
-    [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
-    [DllImport("user32.dll")] static extern nint GetForegroundWindow();
-    [DllImport("user32.dll")] static extern bool GetWindowRect(nint w, out Rect r);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(nint w, StringBuilder name, int size);
 }

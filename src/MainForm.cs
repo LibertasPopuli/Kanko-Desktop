@@ -53,7 +53,7 @@ sealed class MainForm : Form
         _games = new(Path.Combine(Settings.DataFolder, "reports.json"), OnGame);
         Text = "Kanko PC Hardware";
         Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "app.ico"));
-        BackColor = Color.FromArgb(22, 19, 16);
+        BackColor = _web.DefaultBackgroundColor = Sky.Now().Top;
         AutoScaleMode = AutoScaleMode.Dpi;
         MinimumSize = new Size(900, 620);
         ClientSize = new Size(1320, 860);
@@ -137,9 +137,19 @@ sealed class MainForm : Form
         base.OnHandleCreated(e);
         var on = 1;
         DwmSetWindowAttribute(Handle, 20, ref on, 4); // koyu başlık çubuğu
-        var side = 0x0D0F11; // menüyle aynı renk (BGR); Windows 10 yok sayar
-        DwmSetWindowAttribute(Handle, 35, ref side, 4);
+        PaintCaption(BackColor);
     }
+
+    /// <summary>Başlık çubuğu gökyüzünün tepesiyle aynı renkte olur. Windows 10 yok sayar.</summary>
+    void PaintCaption(Color c)
+    {
+        int back = c.R | c.G << 8 | c.B << 16, ink = 0xFFFFFF;
+        DwmSetWindowAttribute(Handle, 35, ref back, 4);
+        DwmSetWindowAttribute(Handle, 36, ref ink, 4);
+    }
+
+    // Simge durumundayken arayüz görünmez sayılır: manzara ve cam hiç çizilmez.
+    protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); _web.Visible = WindowState != FormWindowState.Minimized; }
 
     protected override async void OnLoad(EventArgs e)
     {
@@ -179,6 +189,7 @@ sealed class MainForm : Form
                 _extra.Apply(_settings.WantsFps);
                 break;
             case "seen": (_settings.FirstRun, _settings.SeenVersion) = (false, Version); _settings.Save(); PostApp(); break;
+            case "sky" when parts.Length == 2 && parts[1].Length == 6 && int.TryParse(parts[1], System.Globalization.NumberStyles.HexNumber, null, out var rgb): PaintCaption(Color.FromArgb(rgb >> 16, rgb >> 8 & 255, rgb & 255)); break;
             case "check": _ = _updater.CheckAsync(); break;
             case "extras-on": _extra.Enable(); break;
             case "fps-retry": _extra.Apply(_settings.WantsFps, true); break;
@@ -413,6 +424,9 @@ sealed class MainForm : Form
                 var now = tick;
                 Ui(() =>
                 {
+                    // Oyun açıkken camın bulanıklığı kapanır, ekran kartına iş çıkmaz.
+                    var glass = !(_settings.Report && _games.Active is not null) && !Overlay.Fullscreen();
+                    foreach (var o in new Overlay?[] { _mini, _island }) if (o is not null) o.Glass = glass;
                     _mini?.Set(mini, changed);
                     _island?.Set(small, pages, changed);
                     if (now % 600 == 599) _clips.Expire(_settings.ClipDays);
@@ -531,7 +545,10 @@ sealed class MainForm : Form
         welcome += await Visit("app.first = true; welcome()") + await Visit("document.getElementById('w-first').click()", "kilavuz.png");
         File.WriteAllText(file + ".karsilama.txt", welcome);
         var text = await Visit("open('home')", "ana.png") + await Visit("open('hw')", "donanim.png") + await Visit("open('cpu')") + await Visit("open('sensors')");
-        foreach (var tab in new[] { "general", "devices", "tools", "windows" }) text += await Visit($"goSettings('{tab}')", tab == "windows" ? "ayarlar.png" : null);
+        foreach (var page in new[] { "apps", "battery", "game", "clip", "convert", "mini", "island", "settings" }) text += await Visit($"open('{page}')", page is "apps" or "island" ? page + ".png" : null);
+        // Kutu büyüyüp yerine dönmeli.
+        text += "\nBUYUME=" + await Visit("open('apps'); document.getElementById('w-hw').click()") + await Visit("document.getElementById('back').click()");
+        text += "\nYERINDE=" + await _web.CoreWebView2.ExecuteScriptAsync("app.page + ' ' + document.querySelectorAll('.ghost').length");
         File.WriteAllText(file + ".pano.txt", "PANO: " + clipLog);
         File.WriteAllText(file + ".txt", text);
         void Save(Overlay? o, string name) => o?.LastFrame?.Save(Path.Combine(Path.GetDirectoryName(file)!, name));
@@ -539,12 +556,49 @@ sealed class MainForm : Form
         Save(_mini, "mini.png");
         Save(_island, "ada-kucuk.png");
         if (_island is not null) { _island.ForceOpen = true; await Task.Delay(1500); Save(_island, "ada-buyuk.png"); _island.ShowPage(1); await Task.Delay(1200); Save(_island, "ada-pano.png"); }
+        await GlassTest(Path.GetDirectoryName(file)!);
         if (_island is not null) File.WriteAllText(file + ".fare.txt", "FARE: " + await MouseTest(_island));
         await _web.CoreWebView2.ExecuteScriptAsync("open('clip')");
         await Task.Delay(1500);
         await Shot("pano-sayfasi.png");
         if (_island is not null) File.WriteAllText(file + ".donusum.txt", "DONUSUM: " + await ConvertTest(_island, Path.GetDirectoryName(file)!));
         Quit();
+    }
+
+    /// <summary>Otomatik test: ada ve mini pencerenin arkasına renkli bir pencere koyar. Ekranın resmini uygulama değil, testi çalıştıran betik çeker.</summary>
+    async Task GlassTest(string folder)
+    {
+        async Task Ask(string name)
+        {
+            _mini?.KeepOnTop(); _island?.KeepOnTop();
+            await Task.Delay(700);
+            var flag = Path.Combine(folder, name + ".cek");
+            File.WriteAllText(flag, "");
+            for (var i = 0; i < 40 && File.Exists(flag); i++) await Task.Delay(100);
+        }
+        using var back = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = Screen.PrimaryScreen!.Bounds, TopMost = true };
+        back.Paint += (_, e) =>
+        {
+            for (var y = 0; y < back.Height; y += 24) for (var x = 0; x < back.Width; x += 60)
+            {
+                using var b = new SolidBrush(Color.FromArgb(x * 7 % 256, y * 5 % 256, (x + y) * 3 % 256));
+                e.Graphics.FillRectangle(b, x, y, 60, 24);
+                e.Graphics.DrawString("Örnek yazı", Font, Brushes.White, x, y);
+            }
+        };
+        back.Height -= 60;
+        back.Show();
+        foreach (var state in new[] { 3, 4 })
+        {
+            foreach (var o in new Overlay?[] { _mini, _island }) if (o is not null) { o.Glass = false; o.Redraw(); Overlay.BlurState = state; o.Glass = true; o.Redraw(); }
+            await Ask("cam-" + state);
+        }
+        back.Bounds = Screen.PrimaryScreen.Bounds; // oyun gibi bütün ekranı kaplayınca bulanıklık kapanmalı
+        back.Activate();
+        await Task.Delay(1500);
+        await Ask("cam-oyun");
+        back.Close();
+        await Task.Delay(1200);
     }
 
     /// <summary>Otomatik test: gerçek fareyle adaya dosya sürükler, düğmeye basar, sonra bütün belge türlerini dener.</summary>

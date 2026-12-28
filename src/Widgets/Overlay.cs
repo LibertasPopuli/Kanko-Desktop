@@ -10,8 +10,10 @@ namespace Kanko.Widgets;
 /// <summary>Kenarları yumuşak, saydam, hep üstte duran ve odağı hiç almayan pencere.</summary>
 abstract class Overlay : Form
 {
-    protected static readonly Color Ink = Color.FromArgb(241, 234, 223), Soft = Color.FromArgb(176, 165, 148), Accent = Color.FromArgb(207, 174, 116);
-    static readonly Color Warm = Color.FromArgb(227, 154, 82), Hot = Color.FromArgb(238, 122, 98), OnAccent = Color.FromArgb(26, 21, 13);
+    protected static readonly Color Ink = Color.White, Soft = Color.FromArgb(208, 255, 255, 255), Accent = Color.FromArgb(255, 196, 138);
+    static readonly Color Warm = Color.FromArgb(255, 178, 122), Hot = Color.FromArgb(255, 157, 143);
+    /// <summary>Beyaz düğmenin üstündeki yazı.</summary>
+    protected static readonly Color OnWhite = Color.FromArgb(30, 42, 80);
     /// <summary>Son çizilen görüntü; otomatik testte kaydedilir.</summary>
     public Bitmap? LastFrame { get; private set; }
     public bool KeepFrames;
@@ -122,10 +124,10 @@ abstract class Overlay : Form
         float Button(string id, string label, float x, float y, Action act, bool main = false)
         {
             var b = new RectangleF(x, y, Measure(g, label, f) + S(22), S(27));
-            using var shape = Rounded(b, S(8));
-            using var fill = new SolidBrush(C(main ? Color.FromArgb(Hover == id ? 255 : 225, 207, 174, 116) : Color.FromArgb(Hover == id ? 52 : 28, 255, 255, 255)));
+            using var shape = Rounded(b, S(13.5f));
+            using var fill = new SolidBrush(C(Color.FromArgb(main ? Hover == id ? 225 : 255 : Hover == id ? 72 : 42, 255, 255, 255)));
             g.FillPath(fill, shape);
-            Write(g, label, f, C(main ? OnAccent : Ink), x + S(11), y + (b.Height - f.Height) / 2);
+            Write(g, label, f, C(main ? OnWhite : Ink), x + S(11), y + (b.Height - f.Height) / 2);
             Hits.Add((b, id, act));
             return b.Right + S(6);
         }
@@ -153,10 +155,10 @@ abstract class Overlay : Form
         if (_dropping || desk.Files.Count == 0 && desk.Last is null)
         {
             var box = new RectangleF(r.X + .5f, r.Y + .5f, r.Width - 1, r.Height - 1);
-            using var shape = Rounded(box, S(10));
+            using var shape = Rounded(box, S(16));
             var hot = _dropping || Hover == "conv-pick";
             using var fill = new SolidBrush(C(Color.FromArgb(hot ? 34 : 12, _dropping ? Accent : Color.White)));
-            using var pen = new Pen(C(hot ? Accent : Color.FromArgb(104, 93, 80)), S(1.2f)) { DashStyle = DashStyle.Dash };
+            using var pen = new Pen(C(hot ? Ink : Color.FromArgb(100, 255, 255, 255)), S(1.2f)) { DashStyle = DashStyle.Dash };
             g.FillPath(fill, shape);
             g.DrawPath(pen, shape);
             void Center(string text, Font font, Color c, float y) => Write(g, text, font, C(c), Math.Max(r.X + S(8), r.X + (r.Width - Measure(g, text, font)) / 2), y, r.Width - S(16));
@@ -204,7 +206,7 @@ abstract class Overlay : Form
     protected static Color LevelColor(int level) => level switch { 2 => Hot, 1 => Warm, _ => Ink };
     // Uygulamanın yazı tipi; yüklenemezse Windows'unki.
     static readonly System.Drawing.Text.PrivateFontCollection Fonts = new();
-    static readonly FontFamily BoldFamily = LoadFont("Inter-SemiBold.ttf", "Segoe UI Semibold"), PlainFamily = LoadFont("Inter-Regular.ttf", "Segoe UI");
+    static readonly FontFamily BoldFamily = LoadFont("Outfit-Medium.ttf", "Segoe UI Semibold"), PlainFamily = LoadFont("Outfit-Regular.ttf", "Segoe UI");
     static FontFamily LoadFont(string file, string fallback) => Log.Try("Yazı tipi", new FontFamily(fallback), () =>
     {
         var before = Fonts.Families.Select(f => f.Name).ToHashSet();
@@ -250,9 +252,68 @@ abstract class Overlay : Form
         return path;
     }
 
-    protected unsafe void Render(Point at, Size size, Action<Graphics> draw)
+    // ---- Buzlu cam ----
+    /// <summary>Arkadaki görüntüyü Windows'un kendisi bulanıklaştırır, uygulama ekranı hiç okumaz. Oyun açıkken kapatılır, cam aynı renkte ama daha dolgun olur.</summary>
+    public bool Glass = true;
+    /// <summary>Windows ayarlarında "Saydamlık efektleri" kapalıysa cam da kapanır.</summary>
+    static bool Transparency => Log.Try("Saydamlık ayarı", true, () => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 1) is not 0);
+    bool _blurred, _transparency = Transparency;
+    (Size Size, int Radius) _region;
+
+    /// <summary>Kutunun camını, ışık alan üst kenarını ve ince çerçevesini çizer.</summary>
+    protected void DrawGlass(Graphics g, Size size, float radius)
+    {
+        var (_, horizon, glass) = Sky.Now();
+        var box = new RectangleF(.5f, .5f, size.Width - 1, size.Height - 1);
+        using var shape = Rounded(box, radius);
+        var alpha = _blurred ? 176 : 238;
+        using var fill = new LinearGradientBrush(new RectangleF(0, -1, size.Width, size.Height + 2), Color.FromArgb(alpha, glass), Color.FromArgb(alpha, Sky.Mix(glass, horizon, .2)), 90f);
+        g.FillPath(fill, shape);
+        using var edge = new LinearGradientBrush(new RectangleF(0, -1, size.Width, size.Height + 2), Color.FromArgb(120, 255, 255, 255), Color.FromArgb(46, 255, 255, 255), 90f);
+        using var pen = new Pen(edge);
+        g.DrawPath(pen, shape);
+    }
+
+    /// <summary>Bulanıklığı açar ya da kapatır ve kutunun yuvarlak biçimine kırpar.</summary>
+    void Backdrop(Size size, float radius, bool visible)
+    {
+        var on = visible && Glass && _transparency;
+        var region = on ? (size, (int)(radius * 2)) : default;
+        if (region != _region)
+        {
+            _region = region;
+            SetWindowRgn(Handle, on ? CreateRoundRectRgn(0, 0, size.Width + 1, size.Height + 1, region.Item2, region.Item2) : 0, false); // bölgenin sahibi artık Windows
+        }
+        if (on == _blurred) return;
+        _blurred = on;
+        SetBlur(on ? BlurState : 0);
+    }
+
+    /// <summary>3: bulanık, 4: Windows 11'in buzlu camı.</summary>
+    public static int BlurState = 4;
+    unsafe void SetBlur(int state)
+    {
+        var accent = new AccentPolicy { State = state, Color = 0x01000000 };
+        var data = new Composition { Attribute = 19, Data = (nint)(&accent), Size = sizeof(AccentPolicy) };
+        SetWindowCompositionAttribute(Handle, ref data);
+    }
+
+    /// <summary>Öndeki pencere bir ekranı tümüyle kaplıyor mu? screen boşsa bütün ekranlara bakılır.</summary>
+    public static bool Fullscreen(Screen? screen = null)
+    {
+        var w = GetForegroundWindow();
+        if (w == 0 || !GetWindowRect(w, out var r)) return false;
+        var name = new System.Text.StringBuilder(64);
+        GetClassNameW(w, name, 64);
+        if (name.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd") return false; // masaüstü
+        return (screen is null ? Screen.AllScreens : [screen]).Any(s => r.Left <= s.Bounds.Left && r.Top <= s.Bounds.Top && r.Right >= s.Bounds.Right && r.Bottom >= s.Bounds.Bottom);
+    }
+
+    /// <summary>radius: kutunun köşesi. visible: false ise pencere tamamen saydamdır, bulanıklık da kapanır.</summary>
+    protected unsafe void Render(Point at, Size size, float radius, bool visible, Action<Graphics> draw)
     {
         if (!IsHandleCreated || size.Width <= 0 || size.Height <= 0) return;
+        Backdrop(size, radius, visible);
         nint screen = GetDC(0), dc = CreateCompatibleDC(screen);
         var info = new BitmapInfo { Size = 40, Width = size.Width, Height = -size.Height, Planes = 1, Bits = 32 };
         var dib = CreateDIBSection(screen, ref info, 0, out var bits, 0, 0);
@@ -284,6 +345,15 @@ abstract class Overlay : Form
 
     protected override void Dispose(bool disposing) { if (disposing) LastFrame?.Dispose(); base.Dispose(disposing); }
 
+    [StructLayout(LayoutKind.Sequential)] struct AccentPolicy { public int State, Flags; public uint Color; public int Animation; }
+    [StructLayout(LayoutKind.Sequential)] struct Composition { public int Attribute; public nint Data; public int Size; }
+    [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern int SetWindowCompositionAttribute(nint w, ref Composition data);
+    [DllImport("user32.dll")] static extern int SetWindowRgn(nint w, nint region, bool redraw);
+    [DllImport("gdi32.dll")] static extern nint CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height);
+    [DllImport("user32.dll")] static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool GetWindowRect(nint w, out Rect r);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(nint w, System.Text.StringBuilder name, int size);
     [StructLayout(LayoutKind.Sequential)] struct BitmapInfo { public int Size, Width, Height; public short Planes, Bits; public int Compression, ImageSize, X, Y, Used, Important, Color; }
     [StructLayout(LayoutKind.Sequential, Pack = 1)] struct Blend { public byte Op, Flags, Alpha, Format; }
     [DllImport("user32.dll")] static extern nint GetDC(nint w);

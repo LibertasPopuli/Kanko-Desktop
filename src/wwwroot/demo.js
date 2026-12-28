@@ -1,7 +1,7 @@
 'use strict';
 // Uygulama dışında, tarayıcıda arayüzü denemek için uydurma veriler.
-{ const seen = new URLSearchParams(location.search).get('seen'); receive({ type: 'app', version: '1.7.1', first: seen === 'ilk', seen: seen === 'ilk' ? null : seen || '1.7.1' }); }
-document.getElementById('foot').textContent = 'Örnek veri';
+{ const seen = new URLSearchParams(location.search).get('seen'); receive({ type: 'app', version: '1.8.0', first: seen === 'ilk', seen: seen === 'ilk' ? null : seen || '1.8.0' }); }
+{ const at = new URLSearchParams(location.search).get('saat'); if (at) { const [d, m] = at.split(','); const t = new Date(d); if (m) t.setMinutes(+m); const real = sky.update; sky.update = () => real(t); sky.update(); } } // ?saat=2026-06-21T12:00+03:00 manzarayı o ana kurar
 const demoExtras = !location.search.includes('kapali');
 const G = 2 ** 30, wave = (t, p, a, b) => a + (b - a) * (.5 + .35 * Math.sin(t / p) + .15 * Math.sin(t / p * 3.7));
 const q = (type, name, value) => ({ id: `/gpu/${type}/${name}`, type, name, value });

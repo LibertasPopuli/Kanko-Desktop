@@ -41,9 +41,9 @@ sealed class MiniWindow : Overlay
     {
         if (!Visible) return;
         using var bold = Bold(15);
-        using var plain = Plain(13);
+        using var plain = Plain(13.5f);
         using var tiny = Plain(12);
-        float pad = S(14), row = S(26), gap = S(12);
+        float pad = S(16), row = S(29), gap = S(12), icon = S(16), left = pad + icon + S(9);
         // Pano seçiliyse son üç kayıt ve ilk üç sabit altta satır olarak durur.
         var showClips = _settings.MiniItems.Contains(WidgetData.Clip);
         List<ClipItem> clips = showClips && _settings.Clip ? [.. _clips.Recent.Take(3), .. _clips.Pinned.Take(3)] : [];
@@ -55,21 +55,17 @@ sealed class MiniWindow : Overlay
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             var need = _cells.Count == 0 ? extra > 0 || Converts ? 0 : Measure(g, "Değer seçilmedi", plain) : _cells.Max(c => Math.Min(S(150), Measure(g, c.Label, plain)) + c.Values.Sum(v => gap + Measure(g, v.Value!, bold)));
             // Sayılar değiştikçe pencere titremesin: genişlik yalnızca büyür.
-            _width = Math.Max(_width, Math.Max(S(Converts ? 270 : extra > 0 ? 230 : 150), need + S(4)) + 2 * pad);
+            _width = Math.Max(_width, Math.Max(S(Converts ? 270 : extra > 0 ? 230 : 150), need + S(4) + left - pad) + 2 * pad);
         }
-        var size = new Size((int)MathF.Ceiling(_width), (int)(values * row + S(16) + (extra > 0 ? extra * row + (values > 0 ? S(9) : 0) : 0) + (Converts ? S(ConvertHeight) + (values + extra > 0 ? S(14) : S(8)) : 0)));
+        var size = new Size((int)MathF.Ceiling(_width), (int)(values * row + S(18) + (extra > 0 ? extra * row + (values > 0 ? S(9) : 0) : 0) + (Converts ? S(ConvertHeight) + (values + extra > 0 ? S(14) : S(8)) : 0)));
         Hits.Clear();
-        Render(_at, size, g =>
+        Render(_at, size, S(20), true, g =>
         {
-            using var shape = Rounded(new RectangleF(.5f, .5f, size.Width - 1, size.Height - 1), S(11));
-            using var fill = new SolidBrush(Color.FromArgb(242, 24, 21, 18));
-            using var pen = new Pen(Color.FromArgb(70, 62, 53));
-            g.FillPath(fill, shape);
-            g.DrawPath(pen, shape);
+            DrawGlass(g, size, S(20));
             if (_cells.Count == 0 && extra == 0 && !Converts) Write(g, "Değer seçilmedi", plain, Soft, pad, S(12));
             for (var i = 0; i < _cells.Count; i++)
             {
-                float y = S(8) + i * row, right = size.Width - pad;
+                float y = S(9) + i * row, right = size.Width - pad;
                 for (var j = _cells[i].Values.Count - 1; j >= 0; j--)
                 {
                     var v = _cells[i].Values[j];
@@ -77,12 +73,13 @@ sealed class MiniWindow : Overlay
                     Write(g, v.Value!, bold, LevelColor(v.Level), right, y + (row - bold.Height) / 2);
                     right -= gap;
                 }
-                Write(g, _cells[i].Label, plain, Soft, pad, y + (row - plain.Height) / 2, right - pad);
+                Icons.Draw(g, _cells[i].Values[0].Group, Soft, pad, y + (row - icon) / 2, icon);
+                Write(g, _cells[i].Label, plain, Soft, left, y + (row - plain.Height) / 2, right - left);
             }
             if (Converts) DrawConvert(g, new RectangleF(pad, size.Height - S(ConvertHeight) - S(12), size.Width - 2 * pad, S(ConvertHeight)), plain, tiny, 1);
             if (extra == 0) return;
-            var top = S(8) + values * row;
-            if (values > 0) { using var line = new Pen(Color.FromArgb(56, 49, 42)); g.DrawLine(line, pad, top + S(4), size.Width - pad, top + S(4)); top += S(9); }
+            var top = S(9) + values * row;
+            if (values > 0) { using var line = new Pen(Color.FromArgb(44, 255, 255, 255)); g.DrawLine(line, pad, top + S(4), size.Width - pad, top + S(4)); top += S(9); }
             if (note is not null) Write(g, note, plain, Soft, pad, top + (row - plain.Height) / 2);
             for (var i = 0; i < clips.Count; i++) DrawClip(g, _clips, clips[i], new RectangleF(S(6), top + i * row, size.Width - S(12), row), plain, 1);
         });

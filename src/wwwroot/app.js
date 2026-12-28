@@ -1,8 +1,30 @@
 'use strict';
 const host = window.chrome?.webview;
-const app = { version: '', inventory: null, update: { state: 'checking' }, extras: { state: 'off' }, settings: { games: [] }, widgets: [], fps: { state: 'off' }, battery: [], reports: { items: [] }, clips: [], convert: { files: [], targets: [], results: [], mb: 5 }, clipQuery: '', clipFound: null, islandTab: 'small', setTab: 'general', help: new Set(), guide: 'home', settled: false, history: [], stats: new Map(), page: 'home', view: null, shape: '' };
+const app = { version: '', inventory: null, update: { state: 'checking' }, extras: { state: 'off' }, settings: { games: [] }, widgets: [], fps: { state: 'off' }, battery: [], reports: { items: [] }, clips: [], convert: { files: [], targets: [], results: [], mb: 5 }, clipQuery: '', clipFound: null, islandTab: 'small', root: 'home', tile: null, hour: [], help: new Set(), guide: 'home', settled: false, history: [], stats: new Map(), page: 'home', view: null, shape: '' };
 const send = m => host?.postMessage(m);
 const A = 'var(--a)', B = 'var(--b)';
+const paths = {
+  home: 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z',
+  help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.8v.1',
+  gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+  chip: 'M7 7h10v10H7zM10 10h4v4h-4zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',
+  gpu: 'M3 6v13M3 8h17a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H3M9 15a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM16 15a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM7 17v2M12 17v2',
+  ram: 'M3 8h18v8H3zM7 8v5M11 8v5M15 8v5M6 16v2M10 16v2M14 16v2M18 16v2',
+  disk: 'M5 4h14l2 10v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5zM3 14h18M17 17h.1M13.5 17h.1',
+  net: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
+  fan: 'M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM12 10c-2-6 4-8 5-5 .7 2.3-2 4-3.2 5.7M14 12c6-2 8 4 5 5-2.3.7-4-2-5.7-3.2M12 14c2 6-4 8-5 5-.7-2.3 2-4 3.2-5.7M10 12c-6 2-8-4-5-5 2.3-.7 4 2 5.7 3.2',
+  head: 'M4 15v-3a8 8 0 0 1 16 0v3M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z',
+  mouse: 'M12 3a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0V9a6 6 0 0 1 6-6zM12 7v4',
+  swap: 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4',
+  clip: 'M8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2M9 3h6v4H9zM9 12h6M9 16h4',
+  game: 'M7 8h10a5 5 0 0 1 4.6 7l-.8 2a2.5 2.5 0 0 1-4.3.6L15 16H9l-1.5 1.6A2.5 2.5 0 0 1 3.2 17l-.8-2A5 5 0 0 1 7 8zM8 10.5v3M6.5 12h3M16 11h.1M18 13h.1',
+  board: 'M4 4h16v16H4zM8 8h5v5H8zM16 8v5M8 16h3M14 16h3',
+  grid: 'M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z',
+  back: 'M15 5l-7 7 7 7',
+  mini: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM13.5 8.5h4.5v4h-4.5z',
+  island: 'M3 5h18M3 5v13a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V5M8.5 5v1.5A1.5 1.5 0 0 0 10 8h4a1.5 1.5 0 0 0 1.5-1.5V5',
+};
+const icon = k => s('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true' }, s('path', { d: paths[k] }));
 
 // ---- Veri yardımcıları ----
 function gpuOf(sample) {
@@ -101,39 +123,76 @@ const full = v => v.used / v.total > .97;
 const known = x => gpu.temp(gpuOf(x)) !== undefined || cpuTemp(x) !== undefined;
 function concerns(x, hist) {
   const out = [], last = hist.slice(-5), held = (get, limit) => last.length === 5 && last.every(p => get(p) >= limit);
-  const hot = (id, name, get, limit, hint) => { if (held(get, limit)) out.push({ id, page: id === 'board' ? 'hw' : id, text: `${name} çok sıcak, ${fmt(get(x))}°.`, hint }); };
+  const hot = (id, name, get, limit, hint) => { if (held(get, limit)) out.push({ id, page: id === 'board' ? 'hw' : id, icon: { cpu: 'chip', gpu: 'gpu', board: 'chip', disk: 'disk' }[id], text: `${name} çok sıcak, ${fmt(get(x))}°.`, hint }); };
   hot('cpu', 'İşlemci', cpuTemp, 92, 'Ağır bir iş sürüyorsa kısa süre normaldir. Uzun sürerse fanlara ve toza bak.');
   hot('gpu', 'Ekran kartı', p => gpu.temp(gpuOf(p)), 84, 'Oyunda kısa süre normaldir. Uzun sürerse kasanın hava akışına bak.');
   hot('board', 'Anakart', boardTemp, 70, 'Kasanın hava akışına bak.');
   hot('disk', 'Disk', p => Math.max(...p.disks.map(d => d.temp ?? 0)), 72, 'Büyük kopyalamalarda ısınır, iş bitince düşmesi gerekir.');
-  if (held(p => p.mem.used / p.mem.total * 100, 92)) out.push({ id: 'mem', page: 'mem', text: 'Bellek neredeyse dolu.', hint: 'Kullanmadığın programları ve tarayıcı sekmelerini kapatmak yardımcı olur.' });
-  for (const v of x.volumes) if (full(v)) out.push({ id: 'vol' + v.letter[0], page: 'disk', text: `${v.letter} diski dolmak üzere, ${bytes(v.total - v.used)} boş.`, hint: 'Kullanmadığın dosyaları silebilir ya da başka diske taşıyabilirsin.' });
-  app.battery.forEach((b, i) => { if (b.online && !b.charging && b.percent !== null && b.percent <= 20) out.push({ id: 'bat' + i, page: 'hw', text: `${b.name} pili azaldı, %${b.percent}.`, hint: 'Yakında şarj etmen gerekecek.' }); });
+  if (held(p => p.mem.used / p.mem.total * 100, 92)) out.push({ id: 'mem', page: 'mem', icon: 'ram', text: 'Bellek neredeyse dolu.', hint: 'Kullanmadığın programları ve tarayıcı sekmelerini kapatmak yardımcı olur.' });
+  for (const v of x.volumes) if (full(v)) out.push({ id: 'vol' + v.letter[0], page: 'disk', icon: 'disk', text: `${v.letter} diski dolmak üzere, ${bytes(v.total - v.used)} boş.`, hint: 'Kullanmadığın dosyaları silebilir ya da başka diske taşıyabilirsin.' });
+  app.battery.forEach((b, i) => { if (b.online && !b.charging && b.percent !== null && b.percent <= 20) out.push({ id: 'bat' + i, page: 'battery', icon: b.kind === 'mouse' ? 'mouse' : 'head', text: `${b.name} pili azaldı, %${b.percent}.`, hint: 'Yakında şarj etmen gerekecek.' }); });
   return out;
 }
 
 // ---- Sayfalar: her biri {el, set(örnek, geçmiş)} döndürür ----
-// Donanım sekmelerinde ortak başlık ve sekmeler, diğer sayfalarda sayfanın kendi başlığı görünür.
-const hardware = ['hw', 'cpu', 'gpu', 'mem', 'disk', 'fans', 'net', 'reports', 'sensors', 'parts'];
+// Donanım'ın alt başlıkları. Uygulama içindeki her sayfa aynı cam kutuda açılır, başlığını draw() koyar.
+const hardware = ['hw', 'cpu', 'gpu', 'mem', 'disk', 'fans', 'net', 'battery', 'sensors', 'parts'];
 const tabRow = (label, list, now, go) => h('div', { class: 'views', role: 'group', 'aria-label': label }, list.map(([k, n]) => h('button', { id: 'v-' + k, 'aria-current': k === now && 'true', onclick: () => go(k) }, n)));
-const title = (name, sub) => hardware.includes(app.page)
-  ? [h('h1', {}, 'Donanım'), tabRow('Donanım bölümleri', hardware.map(k => [k, pages[k].name]), app.page, open), sub ? h('p', { class: 'sub' }, sub) : null]
-  : [h('h1', {}, name), sub ? h('p', { class: 'sub' }, sub) : null];
+const title = sub => sub ? [h('p', { class: 'sub' }, sub)] : [];
+const lower = t => t.charAt(0).toLocaleLowerCase('tr') + t.slice(1);
+const heatWord = (v, a, b, c) => v >= c ? 'çok sıcak' : v >= b ? 'sıcak' : v >= a ? 'ılık' : 'serin';
+
+// Uygulamalar sayfasındaki kutular. key: kutunun ve sayfanın sağ üstündeki açma düğmesinin ayarı. live: kutuda görünen anlık satır.
+const apps = {
+  hw: { name: 'Donanım', icon: 'chip', live(x) {
+    const c = cpuTemp(x), g = gpu.temp(gpuOf(x));
+    return [c === undefined ? `İşlemci ${pct(x.cpu.load)}` : `İşlemci ${fmt(c)}°`, g === undefined ? `bellek ${pct(x.mem.used / x.mem.total * 100)}` : `ekran kartı ${fmt(g)}°`].join(', ');
+  } },
+  convert: { name: 'Dönüştür', icon: 'swap', live: () => app.convert.busy ? 'Dönüştürülüyor…' : app.convert.files.length ? `${app.convert.files.length} dosya bekliyor` : 'Dosyanı buraya bırak' },
+  clip: { name: 'Pano', icon: 'clip', key: 'clip', label: 'Pano geçmişi', live: () => !app.settings.clip ? 'Kopyaladıklarını saklar' : app.settings.clipPaused ? 'Duraklatıldı' : app.clips.length ? app.clips.reduce((a, b) => b.time > a.time ? b : a).text.replace(/\s+/g, ' ') : 'Henüz bir şey kopyalanmadı' },
+  game: { name: 'Oyun', icon: 'game', key: 'report', label: 'Oyun raporu', live: () => { const r = app.reports.items[0]; return app.reports.active ? `${app.reports.active} açık` : r ? `${r.game}, ${duration(r.seconds)}` : app.settings.report ? 'Oyun bekleniyor' : 'Oyundan sonra özet çıkarır'; } },
+  mini: { name: 'Mini pencere', icon: 'mini', key: 'mini', label: 'Mini pencere', live: () => app.settings.mini ? `${app.settings.miniItems?.length || 0} değer gösteriyor` : 'Hep üstte duran küçük gösterge' },
+  island: { name: 'Ada', icon: 'island', key: 'island', label: 'Ada', live: () => app.settings.island ? app.settings.pages?.length > 1 ? `Açık, ${app.settings.pages.length} sayfa` : 'Açık' : 'Ekranın üstünde, fareyle büyür' },
+};
+const appOf = k => hardware.includes(k) ? 'hw' : apps[k] ? k : null;
+const flip = key => { const a = Object.values(apps).find(q => q.key === key); return h('button', { class: 'switch', role: 'switch', id: 'f-' + key, 'aria-label': a.label, 'aria-checked': String(!!app.settings[key]), onclick: () => send(`set:${key}:${app.settings[key] ? 0 : 1}`) }); };
+/** Tıklanınca büyüyüp page sayfasını açan cam kutu. */
+const tile = (id, page, name, cls, ...kids) => { const el = h('section', { class: 'g tile ' + cls, id: 'tile-' + id }, h('button', { class: 'cover', id: 'w-' + id, 'aria-label': name, onclick: () => grow(page, el) }), ...kids); return el; };
 const cpuChart = () => chart('Kullanım', [{ color: A, get: p => p.cpu.load }], { max: 100, format: pct });
 
 const pages = {
-  home: { name: 'Genel bakış', build() {
-    const line = h('h1', { role: 'status' }), lead = h('p', { class: 'lead' }), list = h('div', { class: 'alerts' });
-    const way = (k, n, t) => h('button', { id: 'w-' + k, onclick: () => open(k) }, h('strong', {}, n), h('span', {}, t), icon('go'));
-    let shown = null, buttons = [];
-    return { el: [line, lead, list, h('div', { class: 'ways' }, way('hw', 'Donanım', 'Sıcaklık, kullanım ve bağlı cihazlar'), way('convert', 'Dönüştür', 'PDF, Word, UDF ve resimler arasında çevir'), way('clip', 'Pano', 'Kopyaladıklarını bul, yeniden kullan'))],
+  home: { name: 'Genel bakış', build(x0) {
+    const big = h('h1'), line = h('p', { role: 'status' }), pills = h('div', { class: 'pills' });
+    const c = known(x0), heat = chart(c ? 'Sıcaklık' : 'İşlemci kullanımı', !c ? [{ name: 'İşlemci', color: A, get: p => p.load }] : [cpuTemp(x0) !== undefined && { name: 'İşlemci', color: A, get: p => p.cpu }, gpu.temp(gpuOf(x0)) !== undefined && { name: 'Ekran kartı', color: B, get: p => p.gpu }].filter(Boolean), { fit: 24, area: true, format: c ? v => v === undefined ? '–' : fmt(v) + '°' : pct });
+    heat.el.querySelector('.chart').addEventListener('click', () => document.getElementById('w-hw').click());
+    const mem = h('div', { class: 'big' }), memBar = h('i'), memFree = h('p'), vols = x0.volumes.slice(0, 3).map(v => meter(v.letter));
+    const more = x0.volumes.length - vols.length;
+    const foot = k => { const p = h('p'); return [p, tile(k, k, apps[k].name, '', icon(apps[k].icon), h('div', { class: 'foot' }, h('h2', {}, apps[k].name), p))]; };
+    const [conv, convTile] = foot('convert'), [clip, clipTile] = foot('clip');
+    let shown = null;
+    return { el: [h('div', { class: 'hero' }, h('div', {}, big, line), pills),
+      h('div', { class: 'tiles' }, tile('hw', 'hw', 'Donanım', 'heat', heat.el),
+        tile('mem', 'mem', 'Bellek', '', h('h2', {}, 'Bellek'), mem, h('span', { class: 'bar' }, memBar), memFree),
+        tile('disk', 'disk', 'Diskler', '', h('h2', {}, more > 0 ? `Diskler, ${more} tane daha` : 'Diskler'), h('div', { class: 'drives' }, vols.map(q => q.el))), convTile, clipTile)],
       set(x, hist) {
-        const all = concerns(x, hist), key = all.map(q => q.id).join();
-        text(line, !all.length ? 'Her şey yolunda.' : all.length === 1 ? all[0].text : `${all.length} konuya bakmanda fayda var.`);
-        text(lead, all.length ? all.length === 1 ? all[0].hint : '' : known(x) ? 'Sıcaklıklar normal, disklerde yeterince yer var.' : 'Disklerde yeterince yer var.');
-        if (key !== shown) { shown = key; buttons = all.map(q => h('button', { class: all.length > 1 ? 'alert' : 'btn', id: 'a-' + q.id, onclick: () => open(q.page) })); list.replaceChildren(...buttons); }
-        buttons.forEach((b, i) => text(b, all.length > 1 ? all[i].text : 'Ayrıntıya bak'));
+        const all = concerns(x, hist), t = cpuTemp(x), g = gpu.temp(gpuOf(x)), m = x.mem.used / x.mem.total * 100;
+        text(big, t !== undefined ? fmt(t) + '°' : g !== undefined ? fmt(g) + '°' : pct(x.cpu.load));
+        text(line, t !== undefined ? `İşlemci ${heatWord(t, 65, 80, 92)}` + (g === undefined ? '' : `, ekran kartı ${fmt(g)} derece`) : g !== undefined ? `Ekran kartı ${heatWord(g, 60, 70, 84)}, işlemci kullanımı ${pct(x.cpu.load)}` : 'İşlemci kullanımı');
+        const key = JSON.stringify(all.map(q => [q.id, q.text]));
+        if (key !== shown) {
+          shown = key; const focus = pills.contains(document.activeElement) && document.activeElement.id;
+          pills.replaceChildren(...all.slice(0, 3).map(q => { const b = h('button', { class: 'g pill', id: 'a-' + q.id, title: q.hint, onclick: () => grow(q.page, b) }, icon(q.icon), q.text); return b; }));
+          if (focus) document.getElementById(focus)?.focus();
+        }
+        heat.set(app.hour.length > 11 ? app.hour : hist.map(brief));
+        text(mem, pct(m)); memBar.style.width = m + '%'; memBar.parentElement.classList.toggle('warn', m >= 92); text(memFree, `${bytes(x.mem.total - x.mem.used)} boş`);
+        vols.forEach((q, i) => { const v = x.volumes[i], p = v.used / v.total * 100; q.set(p, `${bytes(v.total - v.used)} boş`, p > 90); });
+        text(conv, apps.convert.live()); text(clip, apps.clip.live());
       } };
+  } },
+  apps: { name: 'Uygulamalar', build() {
+    const rows = Object.entries(apps).map(([k, a]) => { const p = h('p'); return [a, p, tile(k, k, a.name, '', icon(a.icon), a.key ? flip(a.key) : null, h('div', { class: 'foot' }, h('h2', {}, a.name), p))]; });
+    return { el: [h('div', { class: 'tiles apps' }, rows.map(q => q[2]))], set(x) { for (const [a, p] of rows) text(p, a.live(x)); } };
   } },
   hw: { name: 'Özet', build(x0) {
     const sub = h('p', { class: 'sub' }), list = h('div', { class: 'rows' }), rows = {};
@@ -141,13 +200,14 @@ const pages = {
       const small = h('small'), n = h('div', { class: 'n' }), bar = h('i'), p = h('em'), use = h('div', { class: 'u' }, h('span', { class: 'bar' }, bar), p);
       rows[k] = (info, temp, level, share, warn, words) => { text(small, info); text(n, temp === undefined ? '' : fmt(temp) + '°'); n.dataset.level = level || 0;
         use.classList.toggle('words', !!words); bar.parentElement.hidden = share === undefined; bar.parentElement.classList.toggle('warn', !!warn); if (share !== undefined) bar.style.width = Math.min(100, share) + '%'; text(p, words ?? (share === undefined ? '' : pct(share))); };
-      list.append(h('button', { id: 'r-' + k, onclick: () => open(page) }, h('div', {}, h('b', {}, name), small), n, use));
+      list.append(h('button', { id: 'r-' + k, onclick: () => open(page) }, icon({ cpu: 'chip', mem: 'ram', board: 'board', fans: 'fan', battery: 'head' }[k] || k), h('div', {}, h('b', {}, name), small), n, use));
     };
     row('cpu', 'cpu', 'İşlemci'); row('gpu', 'gpu', 'Ekran kartı'); row('mem', 'mem', 'Bellek'); row('disk', 'disk', 'Depolama');
     if (x0.extra) row('board', 'parts', 'Anakart');
     if (x0.fans) row('fans', 'fans', 'Fanlar');
     row('net', 'net', 'Ağ');
-    return { el: [...title(), sub, list, app.battery.length ? batteryCard() : null, app.extras.state === 'on' || localStorage.getItem('hideExtras') ? null : extrasCard(true)],
+    if (app.battery.length) row('battery', 'battery', 'Cihaz pilleri');
+    return { el: [sub, list, app.extras.state === 'on' || localStorage.getItem('hideExtras') ? null : extrasCard(true)],
       set(x) {
         const g = gpuOf(x), heat = (v, a, b) => v >= b ? 2 : v >= a ? 1 : 0, m = x.mem.used / x.mem.total * 100;
         text(sub, `Bilgisayar ${uptime(x.uptimeMs)} süredir açık.`);
@@ -159,6 +219,7 @@ const pages = {
         rows.board?.(devices('board')[0]?.name || '', boardTemp(x), heat(boardTemp(x), 55, 70));
         if (x.fans) rows.fans?.(`${x.fans.rpm.filter(Boolean).length} fan dönüyor`);
         rows.net(x.net.map(n => n.device).join(', ') || 'Bağlı ağ yok', undefined, 0, undefined, false, x.net.length ? `↓ ${rate(x.net.reduce((a, n) => a + n.down, 0))}  ↑ ${rate(x.net.reduce((a, n) => a + n.up, 0))}` : '');
+        rows.battery?.(app.battery.map(b => b.percent == null ? b.name : `${b.name} %${b.percent}`).join(', '));
       } };
   } },
   cpu: { name: 'İşlemci', build(x) {
@@ -166,7 +227,7 @@ const pages = {
     const c = [cpuChart(), ...(on ? [chart('Sıcaklık', [{ color: A, get: cpuTemp }], { max: 100, format: deg }), chart('Güç', [{ color: A, get: cpuPower }], { min: 100, format: watt })] : [])];
     const cores = coreRows(x).map(([n]) => { const t = stats({ volt: 'İstenen voltaj', power: 'Güç' }); return { n, el: h('div', {}, h('b', {}, `Çekirdek ${n}`), t.el), set: t.set }; });
     const m = x.cpu.cores.map((_, i) => meter(`İş parç. ${i + 1}`));
-    return { el: [...title('İşlemci', devices('cpu')[0]?.name || ''), h('div', { class: 'grid' }, h('div', { class: 'card' }, st.el), c.map(q => q.el),
+    return { el: [...title(devices('cpu')[0]?.name), h('div', { class: 'grid' }, h('div', { class: 'card' }, st.el), c.map(q => q.el),
       on ? cores.length ? h('div', { class: 'card' }, h('h2', {}, 'Çekirdek voltajı ve gücü'), h('div', { class: 'fans' }, cores.map(q => q.el))) : null : extrasCard(),
       h('div', { class: 'card' }, h('h2', {}, 'İş parçacıkları'), h('div', { class: 'cores' }, m.map(q => q.el))))],
       set(y, hist) {
@@ -178,12 +239,12 @@ const pages = {
   } },
   gpu: { name: 'Ekran kartı', build(x) {
     const k0 = gpuOf(x);
-    if (!k0) return { el: [...title('Ekran kartı', ''), h('div', { class: 'card' }, h('p', { class: 'note' }, 'Okunabilen bir ekran kartı bulunamadı.'))], set() {} };
+    if (!k0) return { el: [...title(), h('div', { class: 'card' }, h('p', { class: 'note' }, 'Okunabilen bir ekran kartı bulunamadı.'))], set() {} };
     const st = stats({ temp: 'Sıcaklık', hot: 'En sıcak nokta', mem: 'Bellek sıcaklığı', power: 'Güç', volt: 'Voltaj', load: 'Kullanım', clock: 'Çekirdek hızı', memClock: 'Bellek hızı', fan: 'Fan', vram: 'Bellek' });
     const line = (n, f, o) => chart(n, [{ color: A, get: p => f(gpuOf(p)) }], o);
     const c = [line('Sıcaklık', gpu.temp, { max: 100, format: deg }), line('Güç', gpu.power, { min: 100, format: watt }),
       line('Kullanım', gpu.load, { max: 100, format: pct }), line('Çekirdek hızı', gpu.clock, { min: 1000, format: ghz })];
-    return { el: [...title('Ekran kartı', k0.name), h('div', { class: 'grid' }, h('div', { class: 'card' }, st.el)), h('div', { class: 'grid g2' }, c.map(q => q.el))],
+    return { el: [...title(k0.name), h('div', { class: 'grid' }, h('div', { class: 'card' }, st.el)), h('div', { class: 'grid g2' }, c.map(q => q.el))],
       set(y, hist) {
         const k = gpuOf(y), used = gpu.used(k), total = gpu.total(k), fan = gpu.fan(k);
         st.set({ temp: deg(gpu.temp(k)), hot: deg(gpu.hot(k)), mem: deg(gpu.mem(k)), power: watt(gpu.power(k)), volt: volt(gpu.volt(k)), load: pct(gpu.load(k)),
@@ -195,7 +256,7 @@ const pages = {
   mem: { name: 'Bellek', build() {
     const st = stats({ used: 'Kullanılan', free: 'Boş', total: 'Toplam', commit: 'Ayrılan' });
     const c = chart('Kullanım', [{ color: A, get: p => p.mem.used / p.mem.total * 100 }], { max: 100, format: pct });
-    return { el: [...title('Bellek', `${devices('ram').length || ''} modül`.trim()), h('div', { class: 'grid' }, h('div', { class: 'card' }, st.el), c.el), h('div', { class: 'grid g2' }, devices('ram').map(card))],
+    return { el: [...title(devices('ram').length ? `${devices('ram').length} modül` : ''), h('div', { class: 'grid' }, h('div', { class: 'card' }, st.el), c.el), h('div', { class: 'grid g2' }, devices('ram').map(card))],
       set(x, hist) { st.set({ used: bytes(x.mem.used), free: bytes(x.mem.total - x.mem.used), total: bytes(x.mem.total), commit: bytes(x.mem.commitUsed) }); c.set(hist); } };
   } },
   disk: { name: 'Depolama', build(x) {
@@ -206,21 +267,21 @@ const pages = {
       st.el.style.marginTop = '14px'; c.el.append(st.el);
       return { el: c.el, set(y, hist) { const q = y.disks.find(z => z.index === d.index); c.set(hist); if (q) st.set({ temp: deg(q.temp ?? undefined), active: pct(q.active), health: field(devices('disk').find(z => z.index === d.index), 'Windows sağlık durumu') || '–' }); } };
     });
-    return { el: [...title('Depolama', ''), h('div', { class: 'grid' }, h('div', { class: 'card' }, h('h2', {}, 'Doluluk'), h('div', { class: 'stack' }, vols.map(q => q.el)))), h('div', { class: 'grid g2' }, ds.map(q => q.el))],
+    return { el: [...title(), h('div', { class: 'grid' }, h('div', { class: 'card' }, h('h2', {}, 'Doluluk'), h('div', { class: 'stack' }, vols.map(q => q.el)))), h('div', { class: 'grid g2' }, ds.map(q => q.el))],
       set(y, hist) {
         y.volumes.forEach((v, i) => { const p = v.used / v.total * 100; vols[i]?.set(p, `${bytes(v.used)} / ${bytes(v.total)}`, p > 90); });
         ds.forEach(q => q.set(y, hist));
       } };
   } },
   fans: { name: 'Fanlar', build(x) {
-    if (!x.fans) return { el: [...title('Fanlar', ''), h('div', { class: 'card' }, h('p', { class: 'note' }, 'Bu sürüm, ARCTIC 10 kanallı USB fan kontrolcüsüne bağlı fanları gösterir. Kontrolcü bulunamadı. Takılıysa USB kablosunu ve SATA gücünü kontrol et, uygulama cihazı birkaç saniyede bir yeniden arar.'))], set() {} };
+    if (!x.fans) return { el: [...title(), h('div', { class: 'card' }, h('p', { class: 'note' }, 'Bu sürüm, ARCTIC 10 kanallı USB fan kontrolcüsüne bağlı fanları gösterir. Kontrolcü bulunamadı. Takılıysa USB kablosunu ve SATA gücünü kontrol et, uygulama cihazı birkaç saniyede bir yeniden arar.'))], set() {} };
     const f = x.fans.rpm.map((_, i) => {
       const input = h('input', { value: fanName(i), maxlength: 24, 'aria-label': `Kanal ${i + 1} adı`, spellcheck: 'false', id: 'fan-' + i, onchange: e => { const v = e.target.value.trim(); send(`fan-name:${i}:${v}`); e.target.value = v || `Fan ${i + 1}`; },
         onkeydown: e => { if (e.key === 'Enter') e.target.blur(); } });
       const rpm = h('div', { class: 'v' }), m = meter(`Kanal ${i + 1}`);
       return { el: h('div', { class: 'card fan' }, input, h('div', { class: 'stat' }, rpm), m.el), set(r, p) { text(rpm, r ? `${fmt(r)} RPM` : 'Dönmüyor'); m.set(p, pct(p)); } };
     });
-    return { el: [...title('Fanlar', 'Fan adına tıklayıp değiştirebilirsin, örneğin "Alt sol" ya da "Arka".'), h('div', { class: 'fans' }, f.map(q => q.el))],
+    return { el: [...title('Fan adına tıklayıp değiştirebilirsin, örneğin "Alt sol" ya da "Arka".'), h('div', { class: 'fans' }, f.map(q => q.el))],
       set(y) { y.fans?.rpm.forEach((r, i) => f[i].set(r, y.fans.pct[i])); } };
   } },
   net: { name: 'Ağ', build(x) {
@@ -228,7 +289,12 @@ const pages = {
       const get = (p, k) => p.net.find(q => q.id === n.id)?.[k];
       return chart(n.name, [{ name: 'İndirme', color: A, get: p => get(p, 'down') }, { name: 'Yükleme', color: B, get: p => get(p, 'up') }], { min: 100 * 1024, format: v => rate(v ?? 0) });
     });
-    return { el: [...title('Ağ', x.net.map(n => n.device).join(', ') || 'Bağlı ağ yok'), h('div', { class: 'grid' }, c.map(q => q.el))], set(_, hist) { c.forEach(q => q.set(hist)); } };
+    return { el: [...title(x.net.map(n => n.device).join(', ') || 'Bağlı ağ yok'), h('div', { class: 'grid' }, c.map(q => q.el))], set(_, hist) { c.forEach(q => q.set(hist)); } };
+  } },
+  battery: { name: 'Cihaz pilleri', build() {
+    const v = app.settings;
+    return { el: [h('div', { class: 'narrow' }, toggle('battery', 'Pilleri göster', 'Fare, klavye ve kulaklık gibi kablosuz cihazların pilini okur.', 'Bluetooth cihazların ve Logitech, Razer, SteelSeries, Corsair, HyperX, JBL gibi markaların USB alıcılı birçok modelinin pili okunur.')),
+      app.battery.length ? batteryCard() : v.battery ? h('p', { class: 'note empty' }, 'Şu anda bağlı kablosuz cihaz bulunamadı.') : null], set() {} };
   } },
   sensors: { name: 'Tümü', build(x) {
     const rows = new Map(), body = h('tbody');
@@ -237,22 +303,22 @@ const pages = {
       if (q.group !== group) body.append(h('tr', { class: 'group' }, h('td', { colspan: 5 }, group = q.group)));
       const c = [0, 1, 2, 3].map(() => h('td')); rows.set(q.id, c); body.append(h('tr', {}, h('td', {}, q.name), c));
     }
-    return { el: [...title(), h('div', { class: 'head' }, h('p', { class: 'sub' }, 'Uygulama açıldığından beri en düşük, en yüksek ve ortalama'), h('button', { class: 'btn', id: 'stats-clear', onclick: () => { app.stats.clear(); } }, 'Değerleri sıfırla')),
+    return { el: [h('div', { class: 'head' }, h('p', { class: 'sub' }, 'Uygulama açıldığından beri en düşük, en yüksek ve ortalama'), h('button', { class: 'btn', id: 'stats-clear', onclick: () => { app.stats.clear(); } }, 'Değerleri sıfırla')),
       h('div', { class: 'card' }, h('table', {}, h('thead', {}, h('tr', {}, ['Sensör', 'Şu an', 'En düşük', 'En yüksek', 'Ortalama'].map(t => h('th', {}, t)))), body))],
       set(y) { for (const q of flatten(y)) { const c = rows.get(q.id), t = app.stats.get(q.id); if (c && t) [q.value, t.min, t.max, t.sum / t.n].forEach((v, i) => text(c[i], `${fmt(v, q.d)} ${q.u}`)); } } };
   } },
   parts: { name: 'Parçalar', build() {
     const names = { cpu: 'İşlemci', board: 'Anakart', gpu: 'Ekran kartı', ram: 'Bellek', disk: 'Diskler', monitor: 'Monitörler', net: 'Ağ', audio: 'Ses', os: 'İşletim sistemi' };
-    if (!app.inventory) return { el: [...title('Donanım', 'Donanım listesi hazırlanıyor…')], set() {} };
-    return { el: [...title('Donanım', 'Bu bilgisayarda takılı parçalar'), ...Object.entries(names).filter(([k]) => devices(k).length).map(([k, n]) => [h('h2', {}, n), h('div', { class: 'grid g2' }, devices(k).map(card))]).flat()], set() {} };
+    if (!app.inventory) return { el: [...title('Donanım listesi hazırlanıyor…')], set() {} };
+    return { el: [...title('Bu bilgisayarda takılı parçalar'), ...Object.entries(names).filter(([k]) => devices(k).length).map(([k, n]) => [h('h2', {}, n), h('div', { class: 'grid g2' }, devices(k).map(card))]).flat()], set() {} };
   } },
-  convert: { name: 'Dönüştür', build() {
+  convert: { build() {
     const c = app.convert, one = c.files.length === 1;
-    const zone = h('button', { class: 'drop' + (c.files.length ? ' small' : ''), id: 'conv-pick', disabled: c.busy, onclick: () => send('conv-pick') }, c.files.length ? null : icon('convert'), h('strong', {}, c.files.length ? 'Dosya ekle' : 'Dosyanı buraya bırak'), h('span', {}, c.files.length ? 'Bırak ya da tıkla' : 'ya da tıklayıp seç: PDF, Word, UDF, metin, resim'));
+    const zone = h('button', { class: 'drop' + (c.files.length ? ' small' : ''), id: 'conv-pick', disabled: c.busy, onclick: () => send('conv-pick') }, c.files.length ? null : icon('swap'), h('strong', {}, c.files.length ? 'Dosya ekle' : 'Dosyanı buraya bırak'), h('span', {}, c.files.length ? 'Bırak ya da tıkla' : 'ya da tıklayıp seç: PDF, Word, UDF, metin, resim'));
     const size = h('input', { id: 'conv-mb', class: 'mb', inputmode: 'decimal', value: String(c.mb).replace('.', ','), disabled: c.busy, 'aria-label': 'En fazla kaç MB', onchange: e => { const v = parseFloat(e.target.value.replace(',', '.')); if (v >= .1 && v <= 500) send('conv-mb:' + v); else e.target.value = String(app.convert.mb).replace('.', ','); } });
     const run = t => h('button', { class: 'btn', id: 'conv-' + t.id, disabled: c.busy, onclick: () => send('conv-run:' + t.id) }, t.name);
     const shrink = c.targets.find(t => t.id === 'shrink'), others = c.targets.filter(t => t.id !== 'shrink'), merge = c.targets.some(t => t.id === 'merge');
-    return { el: [title('Dönüştür', 'Dosyaların bilgisayarından çıkmaz, asıl dosyan değişmez.'),
+    return { el: [title('Dosyaların bilgisayarından çıkmaz, asıl dosyan değişmez.'),
       zone, c.notice ? h('p', { class: 'note empty', role: 'status' }, c.notice) : null,
       c.files.length ? h('div', { class: 'card conv' },
         h('div', { class: 'head' }, h('h2', {}, one ? '1 dosya' : `${c.files.length} dosya`), h('button', { class: 'btn', id: 'conv-clear', disabled: c.busy, onclick: () => send('conv-clear') }, 'Listeyi boşalt')),
@@ -265,21 +331,21 @@ const pages = {
       c.results.length ? h('h2', {}, 'Son dönüştürülenler') : null,
       c.results.length ? h('div', { class: 'clips' }, c.results.map(convRow)) : null,
       h('div', { class: 'quiet' }, h('p', {}, 'E-imza dönüştürülen kopyaya geçmez. Oluşan UDF dosyasını göndermeden önce UYAP Editör’de kontrol et.'),
-        h('p', {}, 'Kayıt klasörü: ', h('span', { class: 'path' }, c.folder || ''), ' ', h('button', { class: 'link', id: 'conv-open-folder', onclick: () => send('conv-folder-open') }, 'Aç')))].flat(), set() {} };
+        h('p', {}, 'Kayıt klasörü: ', h('span', { class: 'path' }, c.folder || ''), ' ', h('button', { class: 'link', id: 'conv-open-folder', onclick: () => send('conv-folder-open') }, 'Aç'), ' ', h('button', { class: 'link', id: 'conv-folder', onclick: () => send('conv-folder') }, 'Değiştir')))].flat(), set() {} };
   } },
-  clip: { name: 'Pano', build() {
-    const { clip, clipPaused, tray } = app.settings;
+  clip: { build() {
+    const { clip, clipPaused, tray, clipDays } = app.settings;
+    const days = h('select', { id: 'clip-days', onchange: e => send('clip-days:' + e.target.value) }, [[1, '1 gün'], [3, '3 gün'], [7, '7 gün'], [30, '30 gün']].map(([d, n]) => h('option', { value: d, selected: d === clipDays }, n)));
     const list = h('div'), search = h('input', { id: 'clip-search', type: 'search', class: 'search', placeholder: 'Kopyaladıklarında ara', 'aria-label': 'Kopyaladıklarında ara', spellcheck: 'false', value: app.clipQuery, oninput: e => findClips(e.target.value) });
     let shown;
-    return { el: [h('div', { class: 'head' }, h('div', {}, title('Pano', !clip ? 'Kopyaladıklarını saklar, sonra tek tıkla yeniden kopyalarsın.' : clipPaused ? 'Duraklatıldı, yeni kopyalar kaydedilmiyor.' : 'Bir kayda tıklayınca panoya kopyalanır, istediğin yere yapıştırırsın.')),
-        h('div', { class: 'actions top' }, clip ? h('button', { class: 'btn', id: 'clip-pause', onclick: () => send(`set:clipPaused:${clipPaused ? 0 : 1}`) }, clipPaused ? 'Devam et' : 'Duraklat') : null,
+    return { el: [h('div', { class: 'head' }, h('div', {}, title(!clip ? 'Kopyaladıklarını saklar, sonra tek tıkla yeniden kopyalarsın.' : clipPaused ? 'Duraklatıldı, yeni kopyalar kaydedilmiyor.' : 'Bir kayda tıklayınca panoya kopyalanır, istediğin yere yapıştırırsın.')),
+        h('div', { class: 'actions top' }, clip ? h('label', { class: 'limit' }, 'Kayıtlar dursun', days) : null, clip ? h('button', { class: 'btn', id: 'clip-pause', onclick: () => send(`set:clipPaused:${clipPaused ? 0 : 1}`) }, clipPaused ? 'Devam et' : 'Duraklat') : null,
           h('button', { class: 'btn', id: 'clip-clear', onclick: e => confirmClick(e.target, 'Silmek için tekrar bas', () => send('clip-clear')) }, 'Geçmişi sil'))),
       clip ? null : h('div', { class: 'card intro' }, h('p', { class: 'note' }, 'Kopyaladığın yazılar, linkler ve resimler şifrelenip yalnızca bu bilgisayarda saklanır, internete gönderilmez. Parola yöneticilerinin gizli işaretlediği kopyalar kaydedilmez, ama elle kopyaladığın bir parola kaydedilir.'),
         h('p', { class: 'note' }, 'Yazılar biçimsiz saklanır: kalın yazı ve renk gibi özellikler geri gelmez.'),
         h('div', { class: 'actions' }, h('button', { class: 'btn main', id: 'clip-on', onclick: () => send('set:clip:1') }, 'Pano geçmişini aç'))),
-      clip && !tray ? h('p', { class: 'note tip' }, "Pencereyi kapatınca kayıt durur. Sürmesi için Ayarlar'dan “Tepside çalış” seçeneğini aç. ", h('button', { class: 'link', id: 'to-tray', onclick: () => goSettings('general') }, "Ayarlar'a git")) : null,
-      search, list,
-      clip ? h('p', { class: 'quiet' }, h('button', { class: 'link', id: 'clip-settings', onclick: () => goSettings('tools') }, 'Pano ayarları')) : null],
+      clip && !tray ? h('p', { class: 'note tip' }, "Pencereyi kapatınca kayıt durur. Sürmesi için Ayarlar'dan “Tepside çalış” seçeneğini aç. ", h('button', { class: 'link', id: 'to-tray', onclick: () => open('settings') }, "Ayarlar'a git")) : null,
+      search, list],
       set() {
         const key = [app.clips, app.clipFound];
         if (shown && key.every((k, i) => k === shown[i])) return;
@@ -293,37 +359,33 @@ const pages = {
         if (focus) document.getElementById(focus)?.focus();
       } };
   } },
-  reports: { name: 'Oyunlar', build() {
+  game: { build() {
     const { active, items } = app.reports, on = app.settings.report;
     const intro = active ? `${active} açık, değerler kaydediliyor.` : on ? 'Oyun bekleniyor. En az 2 dakika süren oyunların raporu çıkar.' : 'Oyun raporu kapalı.';
-    return { el: [...title(), h('div', { class: 'head' }, h('p', { class: 'sub' }, intro), items.length ? h('button', { class: 'btn', onclick: e => confirmClick(e.target, 'Tümünü silmek için tekrar bas', () => send('reports-clear')) }, 'Raporları sil') : null),
-      on || items.length ? null : h('div', { class: 'card' }, h('p', { class: 'note' }, 'Açarsan her oyundan sonra süre, sıcaklık ve güç özeti burada görünür.'), h('div', { class: 'actions' }, h('button', { class: 'btn main', onclick: () => send('set:report:1') }, 'Oyun raporunu aç'))),
-      h('div', { class: 'grid' }, items.map(reportCard))], set() {} };
+    return { el: [h('div', { class: 'head' }, h('p', { class: 'sub' }, intro), items.length ? h('button', { class: 'btn', onclick: e => confirmClick(e.target, 'Tümünü silmek için tekrar bas', () => send('reports-clear')) }, 'Raporları sil') : null),
+      on || items.length ? null : h('div', { class: 'card' }, h('p', { class: 'note' }, 'Açarsan her oyundan sonra süre, sıcaklık, güç ve FPS özeti burada görünür. Oyunları yalnızca çalışan programların adından tanır, oyuna hiçbir şekilde dokunmaz.'), h('div', { class: 'actions' }, h('button', { class: 'btn main', onclick: () => send('set:report:1') }, 'Oyun raporunu aç'))),
+      h('div', { class: 'grid' }, items.map(reportCard)), on ? h('div', { class: 'narrow' }, h('h2', {}, 'Tanınan oyunlar'), gamesBox()) : null], set() {} };
   } },
-  guide: { name: 'Nasıl kullanılır', build() { return { el: guidePage(), set() {} }; } },
-  settings: { name: 'Ayarlar', build() {
+  mini: { build() {
+    const v = app.settings, intro = title('Hep üstte duran küçük gösterge. Sürükleyip istediğin yere, istersen ikinci monitöre koy. Çift tıklayınca Kanko açılır.');
+    if (!v.mini) return { el: [intro, h('button', { class: 'btn main', id: 'mini-on', onclick: () => send('set:mini:1') }, 'Mini pencereyi aç')], set() {} };
+    return { el: [intro, h('h2', {}, 'Görünenler'), itemPicker('mini', v.miniItems), v.miniItems.includes('clip') ? h('p', { class: 'info' }, 'Son kopyaladıkların mini pencerede hep açıkta durur. Ekranını paylaşırken aklında olsun.') : null, fpsStatus(v.miniItems)], set() {} };
+  } },
+  island: { build() {
+    const v = app.settings, intro = title('Ekranın üst ortasında durur, fareyi götürünce büyür. Küçükken altındaki pencereye tıklamanı engellemez.');
+    return { el: [intro, v.island ? islandPanel(v) : h('button', { class: 'btn main', id: 'island-on', onclick: () => send('set:island:1') }, 'Adayı aç')], set() {} };
+  } },
+  guide: { name: 'Yardım', icon: 'help', build() { return { el: guidePage(), set() {} }; } },
+  settings: { name: 'Ayarlar', icon: 'gear', build() {
     const v = app.settings, msg = h('p', { class: 'note' }), check = h('button', { class: 'btn', id: 'update-check', onclick: () => send('check') }, 'Güncelleme denetle'), go = h('button', { class: 'btn main', onclick: () => send('install') }, 'İndir ve yeniden başlat');
-    const devs = app.battery.map(b => b.name).join(', ');
-    const part = (name, ...kids) => h('section', {}, name ? h('h2', {}, name) : null, ...kids);
-    const days = h('select', { id: 'clip-days', onchange: e => send('clip-days:' + e.target.value) }, [[1, '1 gün'], [3, '3 gün'], [7, '7 gün'], [30, '30 gün']].map(([d, n]) => h('option', { value: d, selected: d === v.clipDays }, n)));
-    const tabs = {
-      general: ['Genel', () => [part('Çalışma şekli',
-          toggle('tray', 'Tepside çalış', 'Pencereyi kapatınca saatin yanında çalışmaya devam eder.'),
-          toggle('autostart', 'Windows ile birlikte aç', v.tray ? 'Bilgisayar açılınca tepside sessizce başlar.' : 'Bilgisayar açılınca pencere de açılır.', v.tray ? null : 'Pencere görünmeden sessizce başlaması için “Tepside çalış” seçeneğini de aç.')),
-        part('Güncelleme', msg, h('div', { class: 'actions' }, go, check, h('button', { class: 'btn', id: 'show-news', onclick: () => welcome(true) }, 'Yenilikleri göster'))),
-        part('Hakkında', h('p', { class: 'note' }, 'Uygulama donanımı yalnızca okur, hiçbir ayarını değiştirmez. İnternete yalnızca güncellemeler ve sürücü kurulumu için bağlanır.'), h('div', { class: 'actions' }, h('button', { class: 'btn', id: 'repo', onclick: () => send('repo') }, 'GitHub sayfasını aç')))]],
-      windows: ['Ada ve mini pencere', () => [part('Ada',
-          toggle('island', 'Adayı göster', 'Ekranın üst ortasında durur, fareyi götürünce büyür.', 'Küçükken altındaki pencereye tıklamanı engellemez.'), v.island ? islandPanel(v) : null),
-        part('Mini pencere', toggle('mini', 'Mini pencereyi göster', 'Hep üstte duran küçük gösterge.', 'Sürükleyip istediğin monitöre koyabilirsin. Çift tıklayınca ana pencere açılır.'),
-          v.mini ? h('div', { class: 'panel' }, h('h3', {}, 'Görünenler'), itemPicker('mini', v.miniItems), v.miniItems.includes('clip') ? h('p', { class: 'info' }, 'Son kopyaladıkların mini pencerede hep açıkta durur. Ekranını paylaşırken aklında olsun.') : null, fpsStatus(v.miniItems)) : null)]],
-      devices: ['Donanım', () => [extrasCard(),
-        part('Oyunlar ve cihazlar', toggle('report', 'Oyun raporu', 'Her oyundan sonra süre, sıcaklık ve güç özeti çıkarır.', 'Oyunları yalnızca çalışan programların adından tanır, oyuna hiçbir şekilde dokunmaz.'), v.report ? gamesBox() : null,
-          toggle('battery', 'Kablosuz cihazların pili', v.battery && devs ? `Bulunan: ${devs}` : v.battery ? 'Şu anda bağlı kablosuz cihaz bulunamadı.' : 'Fare, klavye ve kulaklık gibi cihazların pilini gösterir.', 'Bluetooth cihazların ve Logitech, Razer, SteelSeries, Corsair, HyperX, JBL gibi markaların USB alıcılı birçok modelinin pili okunur.'))]],
-      tools: ['Pano ve Dönüştür', () => [part('Pano', toggle('clip', 'Pano geçmişi', 'Kopyaladıklarını şifreli olarak bu bilgisayarda saklar.', 'Kapatınca yeni kopyalar kaydedilmez, eski kayıtlar durur. Silmek için Pano sayfasındaki “Geçmişi sil” düğmesini kullan.'),
-          h('label', { class: 'field' }, h('span', {}, 'Kayıtlar ne kadar dursun', h('small', {}, 'Sabitlediklerin silinmez.')), days)),
-        part('Dönüştür', h('div', { class: 'field' }, h('span', {}, 'Kayıt klasörü', h('small', { class: 'path' }, app.convert.folder || '')), h('button', { class: 'btn', id: 'conv-folder', onclick: () => send('conv-folder') }, 'Değiştir')))]],
-    };
-    return { el: [...title('Ayarlar'), tabRow('Ayar bölümleri', Object.entries(tabs).map(([k, t]) => [k, t[0]]), app.setTab, goSettings), h('div', { class: 'settings' }, tabs[app.setTab][1]())],
+    const part = (name, ...kids) => h('section', {}, h('h2', {}, name), ...kids);
+    return { el: [h('div', { class: 'settings' },
+      part('Çalışma şekli',
+        toggle('tray', 'Tepside çalış', 'Pencereyi kapatınca saatin yanında çalışmaya devam eder.'),
+        toggle('autostart', 'Windows ile birlikte aç', v.tray ? 'Bilgisayar açılınca tepside sessizce başlar.' : 'Bilgisayar açılınca pencere de açılır.', v.tray ? null : 'Pencere görünmeden sessizce başlaması için “Tepside çalış” seçeneğini de aç.')),
+      part('Güncelleme', msg, h('div', { class: 'actions' }, go, check, h('button', { class: 'btn', id: 'show-news', onclick: () => welcome(true) }, 'Yenilikleri göster'))),
+      extrasCard(),
+      part('Hakkında', h('p', { class: 'note' }, 'Uygulama donanımı yalnızca okur, hiçbir ayarını değiştirmez. İnternete yalnızca güncellemeler ve sürücü kurulumu için bağlanır.'), h('div', { class: 'actions' }, h('button', { class: 'btn', id: 'repo', onclick: () => send('repo') }, 'GitHub sayfasını aç'))))],
       set() {
         const u = app.update;
         text(msg, `Yüklü sürüm: ${app.version || 'örnek'}. ${updateText(u)}`); go.hidden = !['available', 'downloading'].includes(u.state); go.disabled = u.state === 'downloading';
@@ -343,7 +405,7 @@ function convRow(r) {
 // Dosya pencerenin neresine bırakılırsa bırakılsın Dönüştür sayfasına eklenir.
 let dragging = 0;
 const hasFiles = e => e.dataTransfer?.types.includes('Files');
-addEventListener('dragenter', e => { if (hasFiles(e)) { dragging++; if (app.page !== 'convert') open('convert'); document.body.classList.add('dropping'); } });
+addEventListener('dragenter', e => { if (hasFiles(e)) { dragging++; if (app.page !== 'convert') { const el = document.getElementById('tile-convert'); if (el) grow('convert', el); else open('convert'); }; document.body.classList.add('dropping'); } });
 addEventListener('dragleave', e => { if (hasFiles(e) && --dragging <= 0) { dragging = 0; document.body.classList.remove('dropping'); } });
 addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = hasFiles(e) ? 'copy' : 'none'; });
 addEventListener('drop', e => { e.preventDefault(); dragging = 0; document.body.classList.remove('dropping'); if (e.dataTransfer.files.length) host?.postMessageWithAdditionalObjects('conv-drop', e.dataTransfer.files); });
@@ -376,7 +438,6 @@ function toggle(key, name, info, more) {
     h('button', { class: 'switch', role: 'switch', id: 's-' + key, 'aria-checked': String(on), 'aria-labelledby': 't-' + key, onclick: () => send(`set:${key}:${on ? 0 : 1}`) }));
 }
 const redraw = () => { app.view = null; draw(); };
-function goSettings(tab) { app.setTab = tab; if (app.page === 'settings') { redraw(); document.querySelector('main').scrollTop = 0; } else open('settings'); }
 // Her parça bir satır: solda adı, sağında seçenekleri. Başlıkta yazan, seçenekte tekrar edilmez.
 function itemPicker(list, chosen, max) {
   const names = { tool: 'Araçlar', fps: 'Oyun', cpu: 'İşlemci', gpu: 'Ekran kartı', mem: 'Bellek', board: 'Anakart', net: 'İnternet', disk: 'Disk sıcaklığı', fan: 'Fanlar', bat: 'Piller' };
@@ -393,8 +454,8 @@ function itemPicker(list, chosen, max) {
       return h('label', { class: w.sensors && locked || w.key === 'clip' && noClip ? 'off' : null }, h('input', { type: 'checkbox', id: `i-${list}-${w.key}`, checked: on, disabled: !on && max && chosen.length >= max, onchange: e => send(`item:${list}:${e.target.checked ? 1 : 0}:${w.key}`) }), w.name + example(w));
     })));
   })),
-    locked ? h('p', { class: 'info picknote' }, 'Soluk değerler için işlemci ve anakart sensörleri açık olmalı. ', h('button', { class: 'link', id: 'to-sensors-' + list, onclick: () => goSettings('devices') }, 'Sensör ayarına git')) : null,
-    noClip ? h('p', { class: 'info picknote' }, 'Pano’nun görünmesi için geçmişi açık olmalı. ', h('button', { class: 'link', id: 'to-clip-' + list, onclick: () => goSettings('tools') }, 'Pano ayarına git')) : null,
+    locked ? h('p', { class: 'info picknote' }, 'Soluk değerler için işlemci ve anakart sensörleri açık olmalı. ', h('button', { class: 'link', id: 'to-sensors-' + list, onclick: () => open('settings') }, 'Sensör ayarına git')) : null,
+    noClip ? h('p', { class: 'info picknote' }, 'Pano’nun görünmesi için geçmişi açık olmalı. ', h('button', { class: 'link', id: 'to-clip-' + list, onclick: () => open('clip') }, 'Pano’yu aç')) : null,
     all.some(w => w.key === 'fps') && !chosen.includes('fps') ? h('p', { class: 'info picknote' }, 'FPS yönetici izni ister.') : null);
 }
 function fpsStatus(...lists) {
@@ -405,7 +466,7 @@ function fpsStatus(...lists) {
 }
 function islandPanel(v) {
   const pick = h('select', { id: 'screen', onchange: e => send('island-screen:' + e.target.value) }, v.screens.map(q => h('option', { value: q.id, selected: q.id === v.islandScreen }, q.name)));
-  return h('div', { class: 'panel' }, h('h3', {}, 'Ada seçenekleri'),
+  return h('div', { class: 'panel' },
     v.screens.length > 1 ? h('label', { class: 'field' }, 'Hangi ekranda dursun', pick) : null,
     toggle('islandHide', 'Boştayken gizle', 'Fareyi ekranın üst ortasına değdirince açılır.'),
     toggle('islandHideFullscreen', 'Tam ekranda gizle', 'Oyun ya da video ekranı kaplarken görünmez. Oyunda FPS görmek istiyorsan kapat.'),
@@ -482,61 +543,110 @@ function banner() {
   if (show) el.replaceChildren(h('span', {}, u.state === 'available' && !u.message ? `Yeni güncelleme var: sürüm ${u.version}` : updateText(u)),
     h('button', { class: 'btn main', disabled: u.state === 'downloading', onclick: () => send('install') }, 'İndir ve yeniden başlat'));
 }
-const icon = k => s('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true' }, s('path', { d: { go: 'M9 6l6 6-6 6', convert: 'M6 3h8l4 4v5M14 3v4h4M6 3v18h5M14 17h7m-3-3 3 3-3 3' }[k] }));
 function nav() {
-  const links = list => list.map(([k, name]) => h('button', { 'aria-current': (k === app.page || k === 'hw' && hardware.includes(app.page)) && 'page', onclick: () => open(k) }, name));
-  document.getElementById('links').replaceChildren(...links([['home', 'Genel bakış'], ['hw', 'Donanım'], ['convert', 'Dönüştür'], ['clip', 'Pano']]));
-  document.getElementById('ends').replaceChildren(...links([['guide', 'Nasıl kullanılır'], ['settings', 'Ayarlar']]));
+  const link = (k, name, on, pic) => h('button', { id: 'n-' + k, 'aria-label': name, 'aria-current': on && 'page', onclick: () => open(k) }, icon(pic), h('span', {}, name));
+  document.getElementById('links').replaceChildren(link('home', 'Genel bakış', app.page === 'home', 'home'), link('apps', 'Uygulamalar', app.page === 'apps' || !!appOf(app.page), 'grid'));
+  document.getElementById('ends').replaceChildren(link('guide', 'Yardım', app.page === 'guide', 'help'), link('settings', 'Ayarlar', app.page === 'settings', 'gear'));
 }
+const isRoot = k => k === 'home' || k === 'apps';
 function open(k) {
-  const page = document.getElementById('page');
+  const page = document.getElementById('page'), held = document.activeElement?.id, same = appOf(k) && appOf(k) === appOf(app.page);
+  if (isRoot(k)) app.root = k; else if (!same) app.tile = null;
   app.page = k; app.view = null; nav(); draw();
-  document.querySelector('main').scrollTop = 0;
-  if (document.activeElement === document.body) document.querySelector('nav [aria-current]')?.focus();
-  page.classList.remove('enter'); void page.offsetWidth; page.classList.add('enter');
+  document.querySelector('main').scrollTop = 0; const body = document.getElementById('body'); if (body) body.scrollTop = 0;
+  if (document.activeElement === document.body) (document.getElementById(held) || document.getElementById('back') || document.querySelector('#top [aria-current]'))?.focus();
+  page.classList.remove('enter'); void page.offsetWidth; if (!same) page.classList.add('enter');
+}
+
+// ---- Kutunun büyümesi ve yerine küçülmesi ----
+let ghost;
+/** Boş bir cam kutuyu from yerinden to yerine taşır; içerik yazıları bu sırada esnemez. */
+function glide(from, to, radius, done) {
+  ghost?.finish();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return done();
+  const el = h('div', { class: 'g ghost' }), at = (r, c) => ({ left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', borderRadius: c + 'px' });
+  document.body.append(el);
+  const run = el.animate([at(from, radius[0]), at(to, radius[1])], { duration: 420, easing: 'cubic-bezier(.32, .72, 0, 1)', fill: 'forwards' });
+  ghost = run; run.onfinish = () => { el.remove(); if (ghost === run) ghost = null; done(); };
+}
+function grow(k, el) {
+  const from = el.getBoundingClientRect(), page = document.getElementById('page'), radius = parseFloat(getComputedStyle(el).borderRadius);
+  open(k); app.tile = el.id;
+  page.classList.remove('enter'); page.classList.add('growing');
+  glide(from, document.getElementById('sheet').getBoundingClientRect(), [radius, 28], () => { page.classList.remove('growing'); page.classList.add('enter'); document.getElementById('back')?.focus(); });
+}
+function shrink() {
+  const sheet = document.getElementById('sheet');
+  if (!sheet || !document.getElementById('welcome').hidden) return;
+  const from = sheet.getBoundingClientRect(), id = app.tile || 'tile-' + appOf(app.page);
+  open(app.root);
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.add('landing');
+  glide(from, el.getBoundingClientRect(), [28, parseFloat(getComputedStyle(el).borderRadius)], () => { el.classList.remove('landing'); (el.querySelector('.cover') || el).focus({ preventScroll: true }); });
+}
+addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !(e.target.matches?.('input') && e.target.value && e.target.type === 'search')) shrink(); });
+// Kutunun dışındaki boşluğa basmak da kutuyu kapatır.
+addEventListener('pointerdown', e => { if (e.button === 0 && e.target.matches?.('main, #page, #top, body')) shrink(); });
+
+/** Uygulama, yardım ve ayar sayfalarının ortak cam kutusu. */
+function sheet(kids) {
+  const own = appOf(app.page), top = own ? apps[own] : pages[app.page];
+  return h('section', { class: 'g sheet', id: 'sheet', 'aria-labelledby': 'sheet-title' },
+    h('header', {}, h('button', { class: 'round', id: 'back', 'aria-label': 'Geri', onclick: shrink }, icon('back')), icon(top.icon), h('h1', { id: 'sheet-title' }, top.name), top.key ? flip(top.key) : null),
+    own === 'hw' ? tabRow('Donanım bölümleri', hardware.map(k => [k, pages[k].name]), app.page, open) : null,
+    h('div', { class: 'body', id: 'body' }, kids));
 }
 // Sayfa yalnızca donanım yapısı değişince baştan kurulur; aksi halde değerler yerinde güncellenir.
 function shapeOf(x) {
   const base = [app.page, !!app.inventory, x.cpu.cores.length, x.gpus.map(g => g.id), x.disks.map(d => d.index), x.volumes.map(v => v.letter), x.net.map(n => n.id), !!x.fans, !!x.extra, app.extras];
-  if (app.page === 'hw') base.push(app.battery);
+  if (['hw', 'battery'].includes(app.page)) base.push(app.battery, app.settings.battery);
+  if (app.page === 'home') base.push(known(x), cpuTemp(x) === undefined);
+  if (app.page === 'apps') base.push(app.settings.clip, app.settings.report, app.settings.mini, app.settings.island);
   if (app.page === 'guide') base.push(app.settings.island, app.settings.mini, app.settings.clip, app.settings.report);
-  if (app.page === 'settings') base.push(app.settings, app.convert.folder, app.battery.map(b => b.name), app.widgets, app.fps, x.fans?.rpm.filter(Boolean).length);
-  if (app.page === 'clip') base.push(app.settings.clip, app.settings.clipPaused, app.settings.tray);
+  if (app.page === 'settings') base.push(app.settings.tray, app.settings.autostart);
+  if (['mini', 'island'].includes(app.page)) base.push(app.settings, app.widgets, app.fps, x.fans?.rpm.filter(Boolean).length);
+  if (app.page === 'clip') base.push(app.settings.clip, app.settings.clipPaused, app.settings.tray, app.settings.clipDays);
   if (app.page === 'convert') base.push({ ...app.convert, mb: 0 }); // sınır değişince sayfa kurulmaz, yoksa o sırada basılan düğme boşa gider
-  if (app.page === 'reports') base.push(app.reports, app.settings.report);
+  if (app.page === 'game') base.push(app.reports, app.settings.report, app.settings.games);
   if (app.page === 'sensors') base.push(flatten(x).map(q => q.id));
   return JSON.stringify(base);
 }
 function draw() {
   const x = app.history[app.history.length - 1], page = document.getElementById('page');
-  if (!x) { page.replaceChildren(h('p', { class: 'sub' }, 'Sensörler okunuyor…')); return; }
+  if (!x) { page.replaceChildren(h('div', { class: 'hero' }, h('p', {}, 'Sensörler okunuyor…'))); return; }
   const shape = shapeOf(x);
   if (!app.view || shape !== app.shape) {
     document.getElementById('tip').hidden = true;
     app.view = pages[app.page].build(x); app.shape = shape;
     // Bir anahtara basınca sayfa yeniden kurulur; odak aynı yerde kalsın.
     const focus = page.contains(document.activeElement) && document.activeElement.id;
-    page.replaceChildren(...app.view.el.flat().filter(Boolean));
+    const at = document.getElementById('body')?.scrollTop, kids = app.view.el.flat().filter(Boolean);
+    page.replaceChildren(...(isRoot(app.page) ? kids : [sheet(kids)]));
+    if (at && !isRoot(app.page)) document.getElementById('body').scrollTop = at;
     if (focus) document.getElementById(focus)?.focus();
   }
   app.view.set(x, app.history);
 }
+/** Genel bakıştaki bir saatlik grafik için küçük örnek. */
+const brief = p => ({ time: p.time, cpu: cpuTemp(p), gpu: gpu.temp(gpuOf(p)), load: p.cpu.load });
 function receive(m) {
   if (m.type === 'sample') {
     app.history.push(m.data); if (app.history.length > 180) app.history.shift();
     track(flatten(m.data));
+    if (!app.hour.length || m.data.time - app.hour.at(-1).time >= 15000) { app.hour.push(brief(m.data)); if (app.hour.length > 240) app.hour.shift(); }
     if (!document.hidden) draw();
   } else if (m.type === 'inventory') { app.inventory = m.devices; draw(); }
-  else if (m.type === 'app') { app.version = m.version; app.seen = m.seen; app.first = m.first; text(document.getElementById('foot'), `Sürüm ${m.version}`); if (!app.settled) { app.settled = true; welcome(); } }
+  else if (m.type === 'app') { app.version = m.version; app.seen = m.seen; app.first = m.first; if (!app.settled) { app.settled = true; welcome(); } }
   else if (m.type === 'settings') { app.settings = m; moveFanNames(); draw(); }
   else if (m.type === 'widgets') { app.widgets = m.items; draw(); }
   else if (m.type === 'fps') { app.fps = m; draw(); }
   else if (m.type === 'battery') { app.battery = m.devices; draw(); }
   else if (m.type === 'reports') { app.reports = m; draw(); }
-  else if (m.type === 'clips') { app.clips = m.items; if (app.clipFound) findClips(app.clipQuery); if (app.page === 'clip') draw(); }
+  else if (m.type === 'clips') { app.clips = m.items; if (app.clipFound) findClips(app.clipQuery); if (['clip', 'home', 'apps'].includes(app.page)) draw(); }
   else if (m.type === 'clipFound') { if (m.query === app.clipQuery) { app.clipFound = new Set(m.ids); if (app.page === 'clip') draw(); } }
   else if (m.type === 'clipCopied') clipCopied(m);
-  else if (m.type === 'convert') { app.convert = m; if (['convert', 'settings'].includes(app.page)) draw(); }
+  else if (m.type === 'convert') { app.convert = m; if (['convert', 'home', 'apps'].includes(app.page)) draw(); }
   else if (m.type === 'extras') { app.extras = m; draw(); }
   else if (m.type === 'update') { app.update = m; banner(); if (app.page === 'settings') draw(); }
 }
@@ -547,6 +657,8 @@ function moveFanNames() {
     if (old) { localStorage.removeItem('fan' + i); if (!app.settings.fanNames?.[i]) send(`fan-name:${i}:${old}`); }
   }
 }
-nav(); draw();
+sky.update(); nav(); draw();
+setInterval(() => { if (!document.hidden) sky.update(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { sky.update(); draw(); } });
 if (host) { host.addEventListener('message', e => receive(e.data)); send('ready'); }
 else { const d = document.createElement('script'); d.src = 'demo.js'; document.body.append(d); } // tarayıcıda örnek veriyle açılır
