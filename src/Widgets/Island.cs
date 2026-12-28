@@ -154,6 +154,11 @@ sealed class Island : Overlay
             width = Math.Max(width, S(440));
             height += S(TimerHeight) + (height > 0 ? S(12) : S(4));
         }
+        if (page.Notes)
+        {
+            width = Math.Max(width, S(440));
+            height += NotesHeight(g, width - 2 * Pad) + (height > 0 ? S(12) : S(4));
+        }
         if (page.Empty) { width = S(300); height = TileHeight; }
         return new(Math.Max(width, DotsWidth(g) + 2 * Pad), height + DotsHeight + S(22));
     }
@@ -252,7 +257,8 @@ sealed class Island : Overlay
         }
         if (page.Converts) { DrawConvert(g, new RectangleF(Pad, bottom - S(ConvertHeight), width - 2 * Pad, S(ConvertHeight)), text, plain, alpha); bottom -= S(ConvertHeight) + S(12); }
         if (page.Media) { DrawMedia(g, new RectangleF(Pad, bottom - S(MediaHeight), width - 2 * Pad, S(MediaHeight)), text, plain, alpha); bottom -= S(MediaHeight) + S(12); }
-        if (page.Timer) DrawTimer(g, new RectangleF(Pad, bottom - S(TimerHeight), width - 2 * Pad, S(TimerHeight)), text, plain, alpha);
+        if (page.Timer) { DrawTimer(g, new RectangleF(Pad, bottom - S(TimerHeight), width - 2 * Pad, S(TimerHeight)), text, plain, alpha); bottom -= S(TimerHeight) + S(12); }
+        if (page.Notes) { var box = NotesHeight(g, width - 2 * Pad); DrawNotes(g, new RectangleF(Pad, bottom - box, width - 2 * Pad, box), text, plain, alpha); }
         if (!page.Clips) return;
         var rows = (page.Cells.Count + cols - 1) / cols;
         top += rows * TileHeight + (rows > 0 ? S(8) : 0);

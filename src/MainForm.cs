@@ -34,6 +34,7 @@ sealed class MainForm : Form
     readonly TransferDesk _send;
     readonly MediaHub _media;
     readonly TimeDesk _time;
+    readonly NoteDesk _notes;
     readonly NoticeDesk _notices;
     readonly System.Windows.Forms.Timer _clock = new() { Interval = 250 };
     string? _balloonPage;   // sağ alttaki bildirime tıklanınca açılacak sayfa
@@ -63,6 +64,7 @@ sealed class MainForm : Form
         _media = new(() => Ui(() => { _mini?.Redraw(); _island?.Redraw(); }));
         _notices = new(() => { _mini?.Redraw(); _island?.Redraw(); }, NoticeSound);
         _time = new(_smoke is null ? Path.Combine(Settings.DataFolder, "hatirlatici.dat") : smoke + ".hatirlatici", OnTime, Ring);
+        _notes = new(_smoke is null ? Path.Combine(Settings.DataFolder, "notlar.dat") : smoke + ".notlar", OnNotes);
         _clock.Tick += (_, _) => { _time.Tick(); _notices.Tick(); if (_hideTray > 0 && Environment.TickCount64 > _hideTray) { _hideTray = 0; _tray.Visible = _settings.Tray; } };
         _clipTimer.Tick += (_, _) => { _clipTimer.Stop(); if (!_clips.Capture() && ++_clipTries < 8) _clipTimer.Start(); };
         _games = new(Path.Combine(Settings.DataFolder, "reports.json"), OnGame);
@@ -109,6 +111,7 @@ sealed class MainForm : Form
         OnConvert();
         OnSend();
         OnTime();
+        OnNotes();
         foreach (var d in _time.Waiting) Remind(d); // geçen sefer kapatılmamış olanlar
         _clock.Start();
         if (_smoke is null) _ = Task.Run(() => { ShellIcon.Refresh(); Folders.RemoveOldIfEmpty(); });
@@ -260,6 +263,10 @@ sealed class MainForm : Form
             case "send-show" when parts.Length == 2: _send.Show(parts[1]); break;
             case "send-folder": _send.OpenFolder(); break;
             case "send-net": _send.Use(message.Split(':', 2)[^1]); break;
+            case "note-save" when parts.Length == 3: _notes.Save(parts[1], parts[2]); break;
+            case "note-pin" when parts.Length == 3: _notes.Pin(parts[1], parts[2] == "1"); break;
+            case "note-remove" when parts.Length == 2: _notes.Remove(parts[1]); break;
+            case "tiles" when parts.Length == 2: _settings.TileOrder = [.. parts[1].Split(',', StringSplitOptions.RemoveEmptyEntries).Where(k => k.Length <= 20).Distinct().Take(40)]; ApplySettings(); break;
             case "timer-start" when parts.Length == 3 && double.TryParse(parts[1], System.Globalization.CultureInfo.InvariantCulture, out var seconds): _time.Start((long)(seconds * 1000), parts[2]); break;
             case "timer-pause" when parts.Length == 2: _time.Pause(parts[1]); break;
             case "timer-remove" when parts.Length == 2: _time.RemoveTimer(parts[1]); break;
@@ -342,7 +349,7 @@ sealed class MainForm : Form
         ListenClipboard(_settings.Clip && !_settings.ClipPaused);
         if (_settings.Mini && _mini is null)
         {
-            _mini = new MiniWindow(_settings, _clips, _desk, _send, p => PickFiles(null, p), ShowMain, () => Set("mini", false)) { Media = _media, OpenTools = OpenTools, Time = _time, Notices = _notices, OpenTimer = () => OpenPage("timer") };
+            _mini = new MiniWindow(_settings, _clips, _desk, _send, p => PickFiles(null, p), ShowMain, () => Set("mini", false)) { Media = _media, OpenTools = OpenTools, Time = _time, Notices = _notices, OpenTimer = () => OpenPage("timer"), Notes = _notes, OpenNote = OpenNote };
             _mini.Show();
         }
         else if (!_settings.Mini && _mini is not null)
@@ -352,7 +359,7 @@ sealed class MainForm : Form
         }
         if (_settings.Island && _island is null)
         {
-            _island = new Island(_settings, _clips, _desk, _send, p => PickFiles(null, p), ShowMain, () => Set("island", false)) { Media = _media, OpenTools = OpenTools, Time = _time, Notices = _notices, OpenTimer = () => OpenPage("timer") };
+            _island = new Island(_settings, _clips, _desk, _send, p => PickFiles(null, p), ShowMain, () => Set("island", false)) { Media = _media, OpenTools = OpenTools, Time = _time, Notices = _notices, OpenTimer = () => OpenPage("timer"), Notes = _notes, OpenNote = OpenNote };
             _island.Show();
         }
         else if (!_settings.Island && _island is not null)
@@ -363,7 +370,7 @@ sealed class MainForm : Form
         _layoutChanged = true;
         if (!NoticePlace) _notices.DropPassing();
         if (_extraStarted) _extra.Apply(_settings.WantsFps);
-        Post("settings", new { type = "settings", _settings.NotifyCorner, _settings.NotifyIsland, _settings.NotifyMini, _settings.NotifySound, _settings.Tray, _settings.Mini, _settings.Report, _settings.Battery, autostart = Log.Try("Windows ile açılma", false, () => Settings.Autostart), _settings.Games,
+        Post("settings", new { type = "settings", _settings.TileOrder, _settings.NotifyCorner, _settings.NotifyIsland, _settings.NotifyMini, _settings.NotifySound, _settings.Tray, _settings.Mini, _settings.Report, _settings.Battery, autostart = Log.Try("Windows ile açılma", false, () => Settings.Autostart), _settings.Games,
             _settings.MiniPages, _settings.Island, _settings.IslandSmall, _settings.Pages, Settings.MaxPages, _settings.Clip, _settings.ClipPaused, _settings.ClipDays, _settings.IslandHide, _settings.IslandHideFullscreen, fanNames = _settings.FanNames.ToDictionary(x => x.Key.ToString(), x => x.Value),
             islandScreen = _settings.IslandScreen ?? Screen.PrimaryScreen?.DeviceName, screens = Screen.AllScreens.Select((s, i) => new { id = s.DeviceName, name = $"Monitör {i + 1}, {s.Bounds.Width}×{s.Bounds.Height}{(s.Primary ? ", ana" : "")}" }) });
     }
@@ -450,6 +457,16 @@ sealed class MainForm : Form
 
     /// <summary>Sağ alttaki bildirimin sesini Windows çalar, iki ses üst üste binmesin.</summary>
     void NoticeSound() { if (_settings.NotifySound && _settings.NotifyCorner != true) PlaySoundW("Notification.Default", 0, 0x00010000 | 0x0001 | 0x00200000); } // SND_ALIAS | SND_ASYNC | SND_SYSTEM
+
+    void OnNotes()
+    {
+        Post("notes", _notes.State);
+        _mini?.Redraw();
+        _island?.Redraw();
+    }
+
+    /// <summary>Ada ve mini pencereden: null yeni not, boş yazı yalnızca sayfa.</summary>
+    void OpenNote(string? id) { ShowMain(); Say(new { type = "note", id }); }
 
     void OnTime()
     {
@@ -672,7 +689,7 @@ sealed class MainForm : Form
         welcome += await Visit("app.first = true; welcome()") + await Visit("document.getElementById('w-first').click()", "kilavuz.png");
         File.WriteAllText(file + ".karsilama.txt", welcome);
         var text = await Visit("open('home')", "ana.png") + await Visit("open('hw')", "donanim.png") + await Visit("open('cpu')") + await Visit("open('sensors')");
-        foreach (var page in new[] { "apps", "battery", "game", "clip", "timer", "convert", "send", "mini", "island", "settings" }) text += await Visit($"open('{page}')", page is "apps" or "island" ? page + ".png" : null);
+        foreach (var page in new[] { "apps", "battery", "game", "clip", "timer", "notes", "convert", "send", "mini", "island", "settings" }) text += await Visit($"open('{page}')", page is "apps" or "island" ? page + ".png" : null);
         // Kutu büyüyüp yerine dönmeli.
         text += "\nBUYUME=" + await Visit("open('apps'); document.getElementById('w-hw').click()") + await Visit("document.getElementById('back').click()");
         text += "\nYERINDE=" + await _web.CoreWebView2.ExecuteScriptAsync("app.page + ' ' + document.querySelectorAll('.ghost').length");
@@ -691,8 +708,59 @@ sealed class MainForm : Form
         if (_island is not null) File.WriteAllText(file + ".donusum.txt", "DONUSUM: " + await ConvertTest(_island, Path.GetDirectoryName(file)!));
         if (_island is not null) { File.WriteAllText(file + ".qr.txt", "QR: " + await TransferTest(_island, Path.GetDirectoryName(file)!)); await Shot("qr-sayfasi.png"); }
         if (_island is not null && _mini is not null) File.WriteAllText(file + ".zaman.txt", "ZAMAN: " + await TimeTest(_island, _mini, Path.GetDirectoryName(file)!));
+        if (_island is not null && _mini is not null) File.WriteAllText(file + ".not.txt", "NOT: " + await NoteTest(_island, _mini, Path.GetDirectoryName(file)!));
         if (_island is not null && _mini is not null) File.WriteAllText(file + ".medya.txt", "MEDYA: " + await MediaTest(_island, _mini, Path.GetDirectoryName(file)!));
         Quit();
+    }
+
+    /// <summary>Otomatik test: sayfada yazılan not adada ve mini pencerede okunmalı, kopyalanmalı, düzenlemeye açılmalı; kutu sırası kalmalı.</summary>
+    async Task<string> NoteTest(Island island, MiniWindow mini, string folder)
+    {
+        void Save(Overlay o, string name) { o.Redraw(); o.LastFrame?.Save(Path.Combine(folder, name)); }
+        async Task Click(Point at) { Cursor.Position = at; mouse_event(0x0001, 1, 0, 0, 0); await Task.Delay(250); mouse_event(0x0002, 0, 0, 0, 0); mouse_event(0x0004, 0, 0, 0, 0); await Task.Delay(700); }
+        async Task<string> Js(string script) => (await _web.CoreWebView2.ExecuteScriptAsync(script)).Trim('"');
+        _settings.Pages = [new("genel", "Genel", ["cpuLoad"]), new("n", "Notlar", [WidgetData.Notes])];
+        _settings.MiniPages = [new("mini", "Genel", ["time"]), new("mn", "Notlar", [WidgetData.Notes])];
+        (_settings.LastPage, _settings.MiniLastPage) = ("n", "mn");
+        ApplySettings();
+        island.ForceOpen = true;
+        await Js("open('notes'); openNote(null); document.execCommand('insertText', false, 'Alınacaklar'); openNote(null); document.execCommand('insertText', false, 'Duruşma hazırlığı: 3 iş\\nTanık listesini güncelle\\nBilirkişi raporuna itirazı yazdır'); 1");
+        await Task.Delay(1500);
+        var log = $"yazildi={_notes.Items is [{ Title: "Duruşma hazırlığı: 3 iş" }, { Text: "Alınacaklar" }]} kaydedildi={await Js("document.querySelector('.notebar .info').textContent === 'Kaydedildi'")}";
+        if (_notes.Items.Count == 0) return log;
+        var note = _notes.Items[0];
+        using (var full = new MemoryStream())
+        {
+            await _web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, full);
+            using var page = Image.FromStream(full);
+            using var small = new Bitmap(page, page.Width * 2 / 3, page.Height * 2 / 3);
+            small.Save(Path.Combine(folder, "not-sayfasi.png"), System.Drawing.Imaging.ImageFormat.Jpeg);
+        }
+        Save(island, "ada-notlar.png");
+        await Click(mini.HitCenter("note:" + note.Id));
+        Save(mini, "mini-not.png");
+        await Click(mini.HitCenter("note-back"));
+        Save(mini, "mini-notlar.png");
+        await Click(island.HitCenter("note:" + note.Id));
+        await Click(island.HitCenter("note-copy"));
+        log += $" kopyalandi={Clipboard.GetText().ReplaceLineEndings("\n") == note.Text.ReplaceLineEndings("\n")}";
+        Save(island, "ada-not.png");
+        await Js("open('home'); 1");
+        await Task.Delay(500);
+        await Click(island.HitCenter("note-edit"));
+        await Task.Delay(700);
+        log += $" duzenle={await Js("app.page === 'notes' && document.getElementById('note-text').value.startsWith('Duru')")}";
+        await Js("send('tiles:notes,hw'); 1");
+        await Task.Delay(500);
+        await Js("open('apps'); 1");
+        await Task.Delay(500);
+        log += $" sira={_settings.TileOrder is ["notes", "hw"] && await Js("document.querySelector('.apps .tile').id") == "tile-notes"}";
+        await Js("send('tiles:'); 1");
+        foreach (var n in _notes.Items) _notes.Remove(n.Id);
+        await Task.Delay(400);
+        Save(mini, "mini-not-bos.png");
+        island.ForceOpen = false;
+        return log + " " + string.Join(" | ", Log.Recent);
     }
 
     /// <summary>Otomatik test: sayfadan geri sayım kurar; bildirim adada ve mini pencerede çıkmalı, gerçek fareyle kapanmalı, odak değişmemeli.</summary>

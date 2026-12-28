@@ -3,7 +3,7 @@ using Microsoft.Win32;
 
 namespace Kanko;
 
-/// <summary>Adanın ya da mini pencerenin bir sayfası. Items: gösterge anahtarları ve araçlar (clip, convert, send, media, timer).</summary>
+/// <summary>Adanın ya da mini pencerenin bir sayfası. Items: gösterge anahtarları ve araçlar (clip, convert, send, media, timer, notes).</summary>
 sealed record IslandPage(string Id, string Name, List<string> Items);
 
 /// <summary>
@@ -49,6 +49,8 @@ sealed class Settings
     public bool NotifyIsland { get; set; }
     public bool NotifyMini { get; set; }
     public bool NotifySound { get; set; }
+    /// <summary>Uygulamalar sayfasındaki kutuların sırası; boşsa kendi sırası.</summary>
+    public List<string> TileOrder { get; set; } = [];
     public int ClipDays { get; set; } = 7;
     public bool IslandHide { get; set; }
     public bool IslandHideFullscreen { get; set; } = true;

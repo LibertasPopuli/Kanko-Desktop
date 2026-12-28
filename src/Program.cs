@@ -87,6 +87,7 @@ static class Program
 
         TestPower(s);
         TestTime();
+        TestNotes();
         TestBatteries();
         TestClips();
         TestDocuments();
@@ -359,6 +360,33 @@ static class Program
             Check((await Run([u, w], new("images"))).All(r => r.Error is null && (File.Exists(r.Output) || Directory.EnumerateFiles(r.Output!).Any())), "belgeden resim çıkarma");
         }
         finally { temp.Delete(true); }
+    }
+
+    static void TestNotes()
+    {
+        var folder = Directory.CreateTempSubdirectory("kanko-test-");
+        try
+        {
+            var file = Path.Combine(folder.FullName, "n.dat");
+            var changes = 0;
+            NoteDesk d = new(file, () => changes++);
+            d.Save("a", "  \n"); d.Save("a", new string('x', NoteDesk.MaxLength + 1)); d.Save("", "x");
+            Check(d.Items.Count == 0 && changes == 0, "boş ya da çok uzun not eklenmemeli");
+            d.Save("a", "\n Müvekkil: görüşme \r\nsaat 10:30\n\nson"); Thread.Sleep(5);
+            d.Save("b", "ikinci"); d.Save("b", "ikinci");
+            Check(changes == 2 && d.Items[0].Id == "b" && d.Items[1] is { Title: "Müvekkil: görüşme", Body: "saat 10:30\n\nson" } && d.Items[0].Body == "", "not başlığı ve sırası");
+            d.Pin("a", true); d.Save("b", "");
+            Check(d.Items[0].Id == "a" && d.Items[1] is { Text: "", Title: "Boş not" }, "sabitleme ve boşaltılan not");
+            Check(!System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(file)).Contains("vekkil"), "notlar şifreli olmalı");
+            d = new(file, () => { });
+            Check(d.Items.Count == 2 && d.Items[0] is { Pinned: true, Text: "\n Müvekkil: görüşme \r\nsaat 10:30\n\nson" }, "notlar yeniden açılmalı");
+            d.Remove("a");
+            Check(new NoteDesk(file, () => { }).Items is [{ Id: "b" }], "not silme");
+            File.WriteAllText(file, "bozuk");
+            Check(new NoteDesk(file, () => { }).Items.Count == 0 && File.Exists(file + ".bozuk"), "bozuk not dosyası yedeklenmeli");
+        }
+        finally { folder.Delete(true); }
+        Check(Settings.Parse("{}").Upgrade().TileOrder.Count == 0 && Settings.Fresh().TileOrder.Count == 0, "kutu sırası kendiliğinden değişmemeli");
     }
 
     static void TestTime()

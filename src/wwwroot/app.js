@@ -1,6 +1,6 @@
 'use strict';
 const host = window.chrome?.webview;
-const app = { timers: { timers: [], reminders: [], waiting: [] }, timerName: '', remind: null, version: '', inventory: null, update: { state: 'checking' }, extras: { state: 'off' }, settings: { games: [] }, widgets: [], fps: { state: 'off' }, battery: [], reports: { items: [] }, clips: [], convert: { files: [], targets: [], results: [], mb: 5 }, send: { files: [], jobs: [], results: [], code: [], nets: [] }, clipQuery: '', clipFound: null, tabs: { island: { at: 'small' }, mini: { at: '' } }, root: 'home', tile: null, hour: [], help: new Set(), guide: 'home', settled: false, history: [], stats: new Map(), page: 'home', view: null, shape: '' };
+const app = { notes: { items: [], max: 500 }, note: null, noteQuery: '', timers: { timers: [], reminders: [], waiting: [] }, timerName: '', remind: null, version: '', inventory: null, update: { state: 'checking' }, extras: { state: 'off' }, settings: { games: [] }, widgets: [], fps: { state: 'off' }, battery: [], reports: { items: [] }, clips: [], convert: { files: [], targets: [], results: [], mb: 5 }, send: { files: [], jobs: [], results: [], code: [], nets: [] }, clipQuery: '', clipFound: null, tabs: { island: { at: 'small' }, mini: { at: '' } }, root: 'home', tile: null, hour: [], help: new Set(), guide: 'home', settled: false, history: [], stats: new Map(), page: 'home', view: null, shape: '' };
 const send = m => host?.postMessage(m);
 const A = 'var(--a)', B = 'var(--b)';
 const paths = {
@@ -21,6 +21,7 @@ const paths = {
   board: 'M4 4h16v16H4zM8 8h5v5H8zM16 8v5M8 16h3M14 16h3',
   grid: 'M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z',
   battery: 'M4 8h13.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM21.5 10.8v2.4M6.2 11v2M9.4 11v2',
+  note: 'M6 3h9l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14.5 3v4.5H19M8.5 12h7M8.5 16h5',
   timer: 'M12 21a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM12 9.5v4l2.5 1.5M10 3h4M12 3v3',
   back: 'M15 5l-7 7 7 7',
   qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM7 7h.1M17 7h.1M7 17h.1M14 14h2.5v2.5H14zM20 14v2.5M14 20h2.5M20 20h-.1',
@@ -160,6 +161,7 @@ const apps = {
   send: { name: 'QR Transfer', icon: 'qr', live: () => { const q = app.send, j = q.jobs[0]; return j ? `${j.incoming ? 'Telefondan geliyor' : 'Telefona gidiyor'}, ${pct(100 * j.done / Math.max(1, j.size))}` : q.on ? q.phones ? 'Telefon bağlı' : 'QR kod açık' : 'Telefonla dosya alıp gönder'; } },
   clip: { name: 'Pano', icon: 'clip', key: 'clip', label: 'Pano geçmişi', live: () => !app.settings.clip ? 'Kopyaladıklarını saklar' : app.settings.clipPaused ? 'Duraklatıldı' : app.clips.length ? app.clips.reduce((a, b) => b.time > a.time ? b : a).text.replace(/\s+/g, ' ') : 'Henüz bir şey kopyalanmadı' },
   timer: { name: 'Zamanlayıcı', icon: 'timer', live: () => timerLive() },
+  notes: { name: 'Notlar', icon: 'note', live: () => app.notes.items.length ? noteTitle(app.notes.items[0].text) : 'Aklındakileri yaz, adadan oku' },
   game: { name: 'Oyun', icon: 'game', key: 'report', label: 'Oyun raporu', live: () => { const r = app.reports.items[0]; return app.reports.active ? `${app.reports.active} açık` : r ? `${r.game}, ${duration(r.seconds)}` : app.settings.report ? 'Oyun bekleniyor' : 'Oyundan sonra özet çıkarır'; } },
   mini: { name: 'Mini pencere', icon: 'mini', key: 'mini', label: 'Mini pencere', live: () => app.settings.mini ? app.settings.miniPages?.length > 1 ? `Açık, ${app.settings.miniPages.length} sayfa` : 'Açık' : 'Hep üstte duran küçük gösterge' },
   island: { name: 'Ada', icon: 'island', key: 'island', label: 'Ada', live: () => app.settings.island ? app.settings.pages?.length > 1 ? `Açık, ${app.settings.pages.length} sayfa` : 'Açık' : 'Ekranın üstünde, fareyle büyür' },
@@ -203,8 +205,9 @@ const pages = {
       } };
   } },
   apps: { name: 'Uygulamalar', build() {
-    const rows = Object.entries(apps).map(([k, a]) => { const p = h('p'); return [a, p, tile(k, k, a.name, '', icon(a.icon), a.key ? flip(a.key) : null, h('div', { class: 'foot' }, h('h2', {}, a.name), p))]; });
-    return { el: [h('div', { class: 'tiles apps' }, rows.map(q => q[2]))], set(x) { for (const [a, p] of rows) text(p, a.live(x)); } };
+    const rows = appOrder().map(k => [k, apps[k]]).map(([k, a]) => { const p = h('p'); return [a, p, tile(k, k, a.name, '', icon(a.icon), a.key ? flip(a.key) : null, h('div', { class: 'foot' }, h('h2', {}, a.name), p))]; });
+    const own = (app.settings.tileOrder || []).length > 0;
+    return { el: [sortable(h('div', { class: 'tiles apps' }, rows.map(q => q[2]))), h('p', { class: 'sorthint' }, 'Sıralamak için kutuyu sürükle.', own ? h('button', { class: 'link', id: 'tiles-reset', onclick: () => { app.settings.tileOrder = []; send('tiles:'); redraw(); } }, 'Baştaki sıraya dön') : null)], set(x) { for (const [a, p] of rows) text(p, a.live(x)); } };
   } },
   hw: { name: 'Özet', build(x0) {
     const sub = h('p', { class: 'sub' }), list = h('div', { class: 'rows' }), rows = {};
@@ -411,6 +414,7 @@ const pages = {
       } };
   } },
   timer: timerPage,
+  notes: notesPage,
   game: { build() {
     const { active, items } = app.reports, on = app.settings.report;
     const intro = active ? `${active} açık, değerler kaydediliyor.` : on ? 'Oyun bekleniyor. En az 2 dakika süren oyunların raporu çıkar.' : 'Oyun raporu kapalı.';
@@ -661,7 +665,8 @@ function shapeOf(x) {
   const base = [app.page, !!app.inventory, x.cpu.cores.length, x.gpus.map(g => g.id), x.disks.map(d => d.index), x.volumes.map(v => v.letter), x.net.map(n => n.id), !!x.fans, !!x.extra, !!x.power, app.extras];
   if (appOf(app.page) === 'hw') base.push(app.battery, present('gpu'));
   if (app.page === 'home') base.push(known(x), cpuTemp(x) === undefined);
-  if (app.page === 'apps') base.push(app.settings.clip, app.settings.report, app.settings.mini, app.settings.island);
+  if (app.page === 'apps') base.push(app.settings.clip, app.settings.report, app.settings.mini, app.settings.island, app.settings.tileOrder);
+  if (app.page === 'notes') base.push(app.note?.id, !app.note && app.notes.items.length > 0);
   if (app.page === 'guide') base.push(app.settings.island, app.settings.mini, app.settings.clip, app.settings.report);
   if (app.page === 'settings') base.push(app.settings.battery, app.battery.length, app.settings.tray, app.settings.autostart, app.settings.island, app.settings.mini, ['Corner', 'Island', 'Mini', 'Sound'].map(k => app.settings['notify' + k]));
   if (app.page === 'timer') base.push(app.timers, canNotify(app.settings), app.settings.tray, new Date().getDate());
@@ -677,7 +682,7 @@ function draw() {
   const x = app.history[app.history.length - 1], page = document.getElementById('page');
   if (!x) { page.replaceChildren(h('div', { class: 'hero' }, h('p', {}, 'Sensörler okunuyor…'))); return; }
   const shape = shapeOf(x);
-  if (!app.view || shape !== app.shape) {
+  if (!app.view || shape !== app.shape && !app.sorting) {
     document.getElementById('tip').hidden = true;
     app.view = pages[app.page].build(x); app.shape = shape;
     // Bir anahtara basınca sayfa yeniden kurulur; odak aynı yerde kalsın.
@@ -712,6 +717,8 @@ function receive(m) {
   else if (m.type === 'convert') { if (tools.open && app.convert.busy && !m.busy) setTimeout(() => document.querySelector('.clips.done')?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 60); app.convert = m; if (tools.open) toolSync(); if (['convert', 'home', 'apps'].includes(app.page)) draw(); }
   else if (m.type === 'send') { app.send = m; m.at = Date.now(); if (['send', 'home', 'apps'].includes(app.page)) draw(); }
   else if (m.type === 'timers') { app.timers = m; if (['timer', 'apps'].includes(app.page)) draw(); }
+  else if (m.type === 'notes') { app.notes = m; if (['notes', 'apps'].includes(app.page)) draw(); }
+  else if (m.type === 'note') { if (m.id === '') open('notes'); else openNote(m.id); }
   else if (m.type === 'reminded') reminded(m);
   else if (m.type === 'open') { if (pages[m.page]) open(m.page); }
   else if (m.type === 'extras') { app.extras = m; draw(); }

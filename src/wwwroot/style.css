@@ -355,3 +355,13 @@ input.stamp { width: 150px; color: var(--ink); }
 .under { margin: 10px 0 0; font-size: 14px; }
 .column { display: grid; gap: 36px; align-content: start; } .nowhere { color: var(--acc); font-weight: 500; margin: 14px 0 22px; }
 .fld input, .fld select { height: 42px; }
+
+/* Notlar ve sıralanan kutular */
+.notes { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 28px; height: 100%; min-height: 330px; }
+.noteside { display: flex; flex-direction: column; gap: 14px; min-height: 0; } .noteside .btn { align-self: flex-start; } .noteside .search { width: 100%; margin: 0; }
+.notelist { overflow: auto; min-height: 0; flex: 1; display: grid; gap: 4px; align-content: start; }
+.noteitem { border: 0; background: none; text-align: left; border-radius: 14px; padding: 10px 14px; cursor: pointer; min-width: 0; } .noteitem:hover { background: var(--up); } .noteitem[aria-current] { background: var(--up2); }
+.noteitem strong, .noteitem small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .noteitem strong { font-weight: 500; } .noteitem small { color: var(--soft); font-size: 13.5px; }
+.notepad { display: flex; flex-direction: column; gap: 14px; min-width: 0; } .notebar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 38px; } .notebar .info { margin-left: auto; font-size: 14px; }
+.notepad textarea { flex: 1; min-height: 220px; resize: none; background: var(--up); border: 1px solid #ffffff2e; border-radius: 18px; padding: 18px 20px; line-height: 1.6; user-select: text; color: var(--ink); font: inherit; line-height: 1.6; }
+.tile.held { opacity: .35; } .apps .cover:active { cursor: grabbing; } .sorthint { color: #ffffffe0; font-size: 14px; margin: 18px 4px 0; } .sorthint .link { margin-left: 10px; }

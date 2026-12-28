@@ -1,6 +1,6 @@
 'use strict';
 // Uygulama dışında, tarayıcıda arayüzü denemek için uydurma veriler.
-{ const seen = new URLSearchParams(location.search).get('seen'); receive({ type: 'app', version: '1.13.0', first: seen === 'ilk', seen: seen === 'ilk' ? null : seen || '1.13.0' }); }
+{ const seen = new URLSearchParams(location.search).get('seen'); receive({ type: 'app', version: '1.14.0', first: seen === 'ilk', seen: seen === 'ilk' ? null : seen || '1.14.0' }); }
 { const at = new URLSearchParams(location.search).get('saat'); if (at) { const [d, m] = at.split(','); const t = new Date(d); if (m) t.setMinutes(+m); const real = sky.update; sky.update = () => real(t); app.clock = () => t; sky.update(); } } // ?saat=2026-06-21T12:00+03:00 manzarayı o ana kurar
 const demoExtras = !location.search.includes('kapali');
 const G = 2 ** 30, wave = (t, p, a, b) => a + (b - a) * (.5 + .35 * Math.sin(t / p) + .15 * Math.sin(t / p * 3.7));
@@ -34,7 +34,7 @@ else {
     miniPages: [{ id: 'mini', name: 'Genel', items: ['cpuTemp', 'cpuLoad', 'gpuTemp', 'gpuLoad', 'fps'] }, { id: 'medyam', name: 'Medya', items: ['media'] }], island: true, islandSmall: ['cpuLoad', 'gpuTemp', 'fps'], maxPages: 8, clip: true, clipPaused: false, clipDays: 7, pages: [{ id: 'genel', name: 'Genel', items: ['cpuLoad', 'gpuTemp', 'mem', 'vol:C:'] }, { id: 'pano', name: 'Pano', items: ['clip'] }, { id: 'oyun', name: 'Oyun', items: ['fps', 'gpuTemp'] }, { id: 'medya', name: 'Medya', items: ['media'] }],
     islandHide: false, islandHideFullscreen: true, islandScreen: 'a', screens: [{ id: 'a', name: 'Monitör 1, 1920×1080, ana' }, { id: 'b', name: 'Monitör 2, 1920×1080' }] });
   const w = (group, ...list) => list.map(([key, name, sensors]) => ({ key, name, group, sensors: !!sensors }));
-  receive({ type: 'widgets', items: [...w('tool', ['clip', 'Pano'], ['convert', 'Dönüştür'], ['send', 'QR Transfer'], ['media', 'Medya'], ['timer', 'Zamanlayıcı']), ...w('time', ['time', 'Saat'], ['date', 'Tarih'], ['countdown', 'Geri sayım']), ...w('fps', ['fps', 'FPS']), ...w('cpu', ['cpuTemp', 'Sıcaklık', 1], ['cpuLoad', 'Kullanım'], ['cpuPower', 'Güç', 1], ['cpuClock', 'Hız']),
+  receive({ type: 'widgets', items: [...w('tool', ['clip', 'Pano'], ['convert', 'Dönüştür'], ['send', 'QR Transfer'], ['media', 'Medya'], ['timer', 'Zamanlayıcı'], ['notes', 'Notlar']), ...w('time', ['time', 'Saat'], ['date', 'Tarih'], ['countdown', 'Geri sayım']), ...w('fps', ['fps', 'FPS']), ...w('cpu', ['cpuTemp', 'Sıcaklık', 1], ['cpuLoad', 'Kullanım'], ['cpuPower', 'Güç', 1], ['cpuClock', 'Hız']),
     ...w('gpu', ['gpuTemp', 'Sıcaklık'], ['gpuLoad', 'Kullanım'], ['gpuPower', 'Güç'], ['vram', 'Bellek'], ['gpuFan', 'Fan']), ...w('mem', ['mem', 'Yüzde'], ['memGb', 'Miktar']),
     ...w('board', ['boardTemp', 'Sıcaklık', 1]), ...w('net', ['netDown', 'İndirme'], ['netUp', 'Yükleme']), ...w('vol:C:', ['vol:C:', 'Doluluk'], ['free:C:', 'Boş alan']), ...w('vol:D:', ['vol:D:', 'Doluluk'], ['free:D:', 'Boş alan']),
     ...w('disk', ['diskTemp:0', 'C:'], ['diskTemp:1', 'D:']), ...w('fan', ...Array.from({ length: 10 }, (_, i) => ['fan:' + i, { 0: 'Alt sol', 6: 'Arka' }[i] || `Fan ${i + 1}`])), ...w('power', ['pcBat', 'Yüzde'], ['pcBatTime', 'Kalan süre']), ...w('bat', ['bat:a', 'DeathAdder V3 Pro'], ['bat:b', 'Cloud III Wireless'])] });
@@ -57,6 +57,10 @@ else {
   if (!location.search.includes('bos')) receive({ type: 'timers', waiting: location.search.includes('cal') ? [{ id: 'd1', text: 'Örnek dosyanın süresi yarın doluyor, dilekçeyi UYAP’tan gönder', timer: false, at: Date.now() - 6e4, late: false }] : [],
     timers: [{ id: 't1', name: 'Çay', length: 6e5, end: Date.now() + 272e3, left: null }, { id: 't2', name: '', length: 15e5, end: 0, left: 912e3 }],
     reminders: [{ id: 'r1', text: 'Duruşma, 3. Asliye Hukuk', at: at(1, 10, 30), repeat: 'none', day: 1 }, { id: 'r2', text: 'Haftalık dosya kontrolü', at: at(3, 9, 0), repeat: 'week', day: 1 }] });
+  if (!location.search.includes('bos')) receive({ type: 'notes', max: 500, items: [
+    { id: 'n1', text: 'Duruşma hazırlığı\nTanık listesini güncelle\nBilirkişi raporuna itirazı yazdır\nVekaletname aslını yanına al', time: Date.now() - 6e5, pinned: true },
+    { id: 'n2', text: 'Alınacaklar\nToner, zarf, klasör', time: Date.now() - 72e5, pinned: false },
+    { id: 'n3', text: 'Ofis Wi‑Fi şifresi değişecek', time: Date.now() - 2e8, pinned: false }] });
   receive({ type: 'fps', state: 'on' });
   receive({ type: 'battery', devices: [{ name: 'Galaxy Buds3 Pro', kind: 'headset', percent: 70, charging: false, online: true }, { name: 'DualSense', kind: 'gamepad', percent: 60, charging: true, online: true, approximate: true }, { name: 'Salon hoparlörü', kind: 'speaker', percent: null, charging: false, online: true }, { name: 'Razer DeathAdder V3 Pro', kind: 'mouse', percent: 64, charging: false, online: true }, { name: 'HyperX Cloud III Wireless', kind: 'headset', percent: 18, charging: false, online: true }] });
   receive({ type: 'reports', active: null, items: [

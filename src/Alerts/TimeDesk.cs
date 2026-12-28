@@ -154,7 +154,7 @@ sealed class TimeDesk
     {
         var d = DateTimeOffset.FromUnixTimeMilliseconds(at).LocalDateTime;
         var days = (d.Date - DateTime.Today).Days;
-        return (days == 0 ? "" : days == 1 ? "Yarın " : days == -1 ? "Dün " : d.ToString("d MMM ", Tr)) + d.ToString("HH.mm", Tr);
+        return (days == 0 ? "" : days == 1 ? "Yarın " : days == -1 ? "Dün " : d.ToString(Math.Abs(days) > 300 ? "d MMM yyyy " : "d MMM ", Tr)) + d.ToString("HH.mm", Tr);
     }
 
     public object State => new { type = "timers", Timers, Reminders, Waiting };

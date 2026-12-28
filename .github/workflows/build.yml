@@ -37,7 +37,7 @@ jobs:
           Add-Type -AssemblyName System.Drawing, System.Windows.Forms
           $watch = [Diagnostics.Stopwatch]::StartNew()
           while (-not $p.WaitForExit(150)) {
-            if ($watch.Elapsed.TotalSeconds -gt 330) { $p.Kill(); throw 'Zaman aşımı' }
+            if ($watch.Elapsed.TotalSeconds -gt 350) { $p.Kill(); throw 'Zaman aşımı' }
             foreach ($f in Get-ChildItem test/*.cek) {
               $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
               $bmp = [Drawing.Bitmap]::new($b.Width, 330)
@@ -80,6 +80,10 @@ jobs:
           $zaman
           foreach ($f in 'ada-zaman','mini-zaman','ada-bildirim','mini-bildirim','zaman-sayfasi') { if (Test-Path test/$f.png) { Show-Image $f } }
           if ($zaman -match '=False|=false' -or $zaman -notmatch 'minidenKapandi=True' -or $zaman -notmatch 'sonraMini=True') { throw 'Zamanlayıcı ya da bildirimler doğru çalışmıyor' }
+          $not = Get-Content test/window.png.not.txt -Raw -Encoding utf8
+          $not
+          foreach ($f in 'not-sayfasi','ada-notlar','ada-not','mini-notlar','mini-not','mini-not-bos') { if (Test-Path test/$f.png) { Show-Image $f } }
+          if ($not -match '=False|=false' -or $not -notmatch 'sira=True') { throw 'Notlar doğru çalışmıyor' }
           $medya = Get-Content test/window.png.medya.txt -Raw -Encoding utf8
           $medya
           foreach ($f in 'ada-medya-bos','ada-medya','mini-medya','mini-sayfa') { if (Test-Path test/$f.png) { Show-Image $f } }

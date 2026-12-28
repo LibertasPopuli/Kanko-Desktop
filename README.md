@@ -21,6 +21,7 @@ Uygulama imzalı olmadığı için Windows "bilinmeyen yayıncı" uyarısı gös
 - İsteğe bağlı: tepside çalışma, Windows ile açılma, oyun raporları, sayfalı mini pencere ve ekranın üstünde fareyle büyüyen, sayfalı ada; ikisinden de çalan müziği ve videoyu yönetme
 - Pano geçmişi (isteğe bağlı): kopyalanan yazı, link ve resimler; arama ve sabitleme. Kayıtlar Windows hesabına bağlı şifreyle yalnızca bilgisayarda tutulur
 - Zamanlayıcı ve hatırlatıcı: geri sayım, tekrarlanabilen hatırlatıcılar; bildirimler sağ altta, adada ya da mini pencerede
+- Notlar: yazdıkça kaydedilen, şifreli saklanan notlar; adadan ve mini pencereden okunur
 - Dosya dönüştürme: resim, PDF, Word, metin ve UYAP Doküman Editörü (UDF) dosyaları arasında; PDF'te sayfa silme, döndürme, sıralama, bölme, birleştirme, numara, damga, şifre ve verilen boyutun altına küçültme; TIFF sayfalarını ayırma, fotoğraftan konum bilgisini silme, belgelerdeki resimleri çıkarma. Uygulama penceresine, adaya ya da mini pencereye sürükleyip bırakılabilir. Her şey bilgisayarda yapılır, asıl dosya değişmez
 - QR Transfer: telefonun kamerasıyla QR okutup aynı ağdaki iPhone ya da Android telefonla iki yönlü dosya aktarımı. Telefona uygulama gerekmez, dosyalar internete çıkmaz. Kod 30 saniyede bir değişir; ilk kullanımda güvenlik duvarı kuralı için bir kez yönetici izni istenir
 - FPS (isteğe bağlı, yönetici izni ister): Windows olay kayıtlarından ölçülür, oyuna müdahale edilmez
