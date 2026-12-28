@@ -142,6 +142,8 @@ function concerns(x, hist) {
 // ---- Sayfalar: her biri {el, set(örnek, geçmiş)} döndürür ----
 // Donanım'ın alt başlıkları. Uygulama içindeki her sayfa aynı cam kutuda açılır, başlığını draw() koyar.
 const hardware = ['hw', 'cpu', 'gpu', 'mem', 'disk', 'fans', 'net', 'battery', 'sensors', 'parts'];
+// Bilgisayarda olmayan donanımın bölümü ve satırı görünmez.
+const present = k => { const x = app.history.at(-1); return !x || (k === 'gpu' ? !!gpuOf(x) : k === 'fans' ? !!x.fans : k === 'battery' ? !!x.power || app.battery.length > 0 : true); };
 const tabRow = (label, list, now, go) => h('div', { class: 'views', role: 'group', 'aria-label': label }, list.map(([k, n]) => h('button', { id: 'v-' + k, 'aria-current': k === now && 'true', onclick: () => go(k) }, n)));
 const title = sub => sub ? [h('p', { class: 'sub' }, sub)] : [];
 const lower = t => t.charAt(0).toLocaleLowerCase('tr') + t.slice(1);
@@ -210,7 +212,7 @@ const pages = {
         use.classList.toggle('words', !!words); bar.parentElement.hidden = share === undefined; bar.parentElement.classList.toggle('warn', !!warn); if (share !== undefined) bar.style.width = Math.min(100, share) + '%'; text(p, words ?? (share === undefined ? '' : pct(share))); };
       list.append(h('button', { id: 'r-' + k, onclick: () => open(page) }, icon({ cpu: 'chip', mem: 'ram', board: 'board', fans: 'fan', battery: 'head', power: 'battery' }[k] || k), h('div', {}, h('b', {}, name), small), n, use));
     };
-    row('cpu', 'cpu', 'İşlemci'); row('gpu', 'gpu', 'Ekran kartı'); row('mem', 'mem', 'Bellek'); row('disk', 'disk', 'Depolama');
+    row('cpu', 'cpu', 'İşlemci'); if (gpuOf(x0)) row('gpu', 'gpu', 'Ekran kartı'); row('mem', 'mem', 'Bellek'); row('disk', 'disk', 'Depolama');
     if (x0.extra) row('board', 'parts', 'Anakart');
     if (x0.fans) row('fans', 'fans', 'Fanlar');
     row('net', 'net', 'Ağ');
@@ -221,7 +223,7 @@ const pages = {
         const g = gpuOf(x), heat = (v, a, b) => v >= b ? 2 : v >= a ? 1 : 0, m = x.mem.used / x.mem.total * 100;
         text(sub, `Bilgisayar ${uptime(x.uptimeMs)} süredir açık.`);
         rows.cpu(devices('cpu')[0]?.name || '', cpuTemp(x), heat(cpuTemp(x), 80, 92), x.cpu.load);
-        rows.gpu(g?.name || 'Bulunamadı', gpu.temp(g), heat(gpu.temp(g), 70, 84), gpu.load(g));
+        rows.gpu?.(g?.name || '', gpu.temp(g), heat(gpu.temp(g), 70, 84), gpu.load(g));
         rows.mem(`${bytes(x.mem.total)} içinde ${bytes(x.mem.used)} kullanılıyor`, undefined, 0, m, m >= 92);
         const t = Math.max(...x.disks.map(d => d.temp ?? -1)), sum = k => x.volumes.reduce((a, v) => a + v[k], 0);
         rows.disk(x.volumes.map(v => `${v.letter} ${bytes(v.total - v.used)} boş`).join(', '), t > 0 ? t : undefined, heat(t, 60, 72), sum('total') ? sum('used') / sum('total') * 100 : undefined, x.volumes.some(full));
@@ -302,10 +304,9 @@ const pages = {
     return { el: [...title(x.net.map(n => n.device).join(', ') || 'Bağlı ağ yok'), h('div', { class: 'grid' }, c.map(q => q.el))], set(_, hist) { c.forEach(q => q.set(hist)); } };
   } },
   battery: { name: 'Piller', build(x0) {
-    const v = app.settings, own = x0.power && meter('Doluluk'), st = x0.power && stats({ state: 'Durum', left: 'Kalan süre', watts: 'Güç' });
+    const own = x0.power && meter('Doluluk'), st = x0.power && stats({ state: 'Durum', left: 'Kalan süre', watts: 'Güç' });
     if (st) st.el.style.marginTop = '14px';
-    return { el: [own ? h('div', { class: 'card batteries', id: 'pc-battery' }, h('h2', {}, 'Bilgisayarın pili'), own.el, st.el) : null, h('div', { class: 'narrow' }, toggle('battery', 'Kablosuz cihazları göster', 'Fare, klavye ve kulaklık gibi kablosuz cihazların pilini okur.', 'Bluetooth cihazların ve Logitech, Razer, SteelSeries, Corsair, HyperX, JBL gibi markaların USB alıcılı birçok modelinin pili okunur.')),
-      app.battery.length ? batteryCard() : v.battery ? h('p', { class: 'note empty' }, 'Şu anda bağlı kablosuz cihaz bulunamadı.') : null],
+    return { el: [own ? h('div', { class: 'card batteries', id: 'pc-battery' }, h('h2', {}, 'Bilgisayarın pili'), own.el, st.el) : null, app.battery.length ? batteryCard() : own ? null : h('p', { class: 'note empty' }, 'Şu anda pili okunan bir cihaz yok.')],
       set(y) {
         const p = y.power; if (!p || !own) return;
         own.set(p.percent ?? 0, p.percent === null ? '–' : pct(p.percent), !p.plugged && p.percent !== null && p.percent <= 20);
@@ -330,10 +331,11 @@ const pages = {
   } },
   convert: { build() {
     const c = app.convert, one = c.files.length === 1;
+    if (!c.files.length || !c.tools) tools.open = false;
+    if (tools.open) return { el: toolsPanel(c), set() {} };
     const zone = h('button', { class: 'drop' + (c.files.length ? ' small' : ''), id: 'conv-pick', disabled: c.busy, onclick: () => send('conv-pick') }, c.files.length ? null : icon('swap'), h('strong', {}, c.files.length ? 'Dosya ekle' : 'Dosyanı buraya bırak'), h('span', {}, c.files.length ? 'Bırak ya da tıkla' : 'ya da tıklayıp seç: PDF, Word, UDF, metin, resim'));
-    const size = h('input', { id: 'conv-mb', class: 'mb', inputmode: 'decimal', value: String(c.mb).replace('.', ','), disabled: c.busy, 'aria-label': 'En fazla kaç MB', onchange: e => { const v = parseFloat(e.target.value.replace(',', '.')); if (v >= .1 && v <= 500) send('conv-mb:' + v); else e.target.value = String(app.convert.mb).replace('.', ','); } });
     const run = t => h('button', { class: 'btn', id: 'conv-' + t.id, disabled: c.busy, onclick: () => send('conv-run:' + t.id) }, t.name);
-    const shrink = c.targets.find(t => t.id === 'shrink'), others = c.targets.filter(t => t.id !== 'shrink'), merge = c.targets.some(t => t.id === 'merge');
+    const merge = c.tools && c.files.length > 1;
     return { el: [title('Dosyaların bilgisayarından çıkmaz, asıl dosyan değişmez.'),
       zone, c.notice ? h('p', { class: 'note empty', role: 'status' }, c.notice) : null,
       c.files.length ? h('div', { class: 'card conv' },
@@ -341,9 +343,8 @@ const pages = {
         h('ol', { class: 'files' }, c.files.map((f, i) => h('li', {}, h('span', {}, f), h('div', { class: 'mini' },
           merge && i ? h('button', { class: 'btn', id: 'up-' + i, disabled: c.busy, 'aria-label': `${f} yukarı`, onclick: () => send('conv-up:' + i) }, 'Yukarı') : null, h('button', { class: 'btn', id: 'rm-' + i, disabled: c.busy, 'aria-label': `${f} çıkar`, onclick: () => send('conv-remove:' + i) }, 'Çıkar'))))),
         c.busy ? h('div', { class: 'working', role: 'status' }, h('p', {}, c.total > 1 ? `Dönüştürülüyor, ${Math.min(c.done + 1, c.total)} / ${c.total}` : 'Dönüştürülüyor…'), h('div', { class: 'progress' }, h('i', { style: `width:${Math.max(6, 100 * c.done / Math.max(1, c.total))}%` }))) : [
-          others.length ? [h('h3', {}, 'Şuna çevir'), h('div', { class: 'actions wrap' }, others.map(run))] : null,
-          merge ? h('p', { class: 'note order' }, 'Tek PDF, dosyaları yukarıdaki sırayla birleştirir.') : null,
-          shrink ? [h('h3', {}, 'Boyutunu küçült'), h('div', { class: 'actions wrap' }, h('label', { class: 'limit' }, 'En fazla', size, 'MB'), run(shrink))] : null].flat()) : null,
+          c.targets.length ? [h('h3', {}, 'Şuna çevir'), h('div', { class: 'actions wrap' }, c.targets.map(run))] : null,
+          c.tools ? h('div', { class: 'actions wrap own' }, h('button', { class: 'btn', id: 'conv-tools', onclick: () => openTools(true) }, c.tools.name), h('span', { class: 'info' }, toolHint(c))) : null].flat()) : null,
       c.results.length ? h('h2', {}, 'Son dönüştürülenler') : null,
       c.results.length ? h('div', { class: 'clips' }, c.results.map(convRow)) : null,
       h('div', { class: 'quiet' }, h('p', {}, 'E-imza dönüştürülen kopyaya geçmez. Oluşan UDF dosyasını göndermeden önce UYAP Editör’de kontrol et.'),
@@ -431,6 +432,8 @@ const pages = {
       part('Çalışma şekli',
         toggle('tray', 'Tepside çalış', 'Pencereyi kapatınca saatin yanında çalışmaya devam eder.'),
         toggle('autostart', 'Windows ile birlikte aç', v.tray ? 'Bilgisayar açılınca tepside sessizce başlar.' : 'Bilgisayar açılınca pencere de açılır.', v.tray ? null : 'Pencere görünmeden sessizce başlaması için “Tepside çalış” seçeneğini de aç.')),
+      part('Kablosuz cihazlar', toggle('battery', 'Pillerini göster', 'Fare, klavye ve kulaklık gibi cihazların pilini okur, Donanım’da gösterir.', 'Bluetooth cihazların ve Logitech, Razer, SteelSeries, Corsair, HyperX, JBL gibi markaların USB alıcılı birçok modelinin pili okunur.'),
+        v.battery && !app.battery.length ? h('p', { class: 'note' }, 'Şu anda bağlı kablosuz cihaz bulunamadı.') : null),
       part('Güncelleme', msg, h('div', { class: 'actions' }, go, check, h('button', { class: 'btn', id: 'show-news', onclick: () => welcome(true) }, 'Yenilikleri göster'))),
       extrasCard(),
       part('Hakkında', h('p', { class: 'note' }, 'Uygulama donanımı yalnızca okur, hiçbir ayarını değiştirmez. İnternete yalnızca güncellemeler ve sürücü kurulumu için bağlanır.'), h('div', { class: 'actions' }, h('button', { class: 'btn', id: 'repo', onclick: () => send('repo') }, 'GitHub sayfasını aç'))))],
@@ -645,20 +648,20 @@ function sheet(kids) {
   const own = appOf(app.page), top = own ? apps[own] : pages[app.page];
   return h('section', { class: 'g sheet', id: 'sheet', 'aria-labelledby': 'sheet-title' },
     h('header', {}, h('button', { class: 'round', id: 'back', 'aria-label': 'Geri', onclick: shrink }, icon('back')), icon(top.icon), h('h1', { id: 'sheet-title' }, top.name), top.key ? flip(top.key) : null),
-    own === 'hw' ? tabRow('Donanım bölümleri', hardware.map(k => [k, pages[k].name]), app.page, open) : null,
+    own === 'hw' ? tabRow('Donanım bölümleri', hardware.filter(k => k === app.page || present(k)).map(k => [k, pages[k].name]), app.page, open) : null,
     h('div', { class: 'body', id: 'body' }, kids));
 }
 // Sayfa yalnızca donanım yapısı değişince baştan kurulur; aksi halde değerler yerinde güncellenir.
 function shapeOf(x) {
   const base = [app.page, !!app.inventory, x.cpu.cores.length, x.gpus.map(g => g.id), x.disks.map(d => d.index), x.volumes.map(v => v.letter), x.net.map(n => n.id), !!x.fans, !!x.extra, !!x.power, app.extras];
-  if (['hw', 'battery'].includes(app.page)) base.push(app.battery, app.settings.battery);
+  if (appOf(app.page) === 'hw') base.push(app.battery, present('gpu'));
   if (app.page === 'home') base.push(known(x), cpuTemp(x) === undefined);
   if (app.page === 'apps') base.push(app.settings.clip, app.settings.report, app.settings.mini, app.settings.island);
   if (app.page === 'guide') base.push(app.settings.island, app.settings.mini, app.settings.clip, app.settings.report);
-  if (app.page === 'settings') base.push(app.settings.tray, app.settings.autostart);
+  if (app.page === 'settings') base.push(app.settings.battery, app.battery.length, app.settings.tray, app.settings.autostart);
   if (['mini', 'island'].includes(app.page)) base.push(app.settings, app.widgets, app.fps, x.fans?.rpm.filter(Boolean).length);
   if (app.page === 'clip') base.push(app.settings.clip, app.settings.clipPaused, app.settings.tray, app.settings.clipDays);
-  if (app.page === 'convert') base.push({ ...app.convert, mb: 0 }); // sınır değişince sayfa kurulmaz, yoksa o sırada basılan düğme boşa gider
+  if (app.page === 'convert') base.push({ ...app.convert, mb: 0 }, tools.open); // sınır değişince sayfa kurulmaz, yoksa o sırada basılan düğme boşa gider
   if (app.page === 'send') { const q = app.send; base.push(q.on, q.waiting, q.notice, q.files, q.results, q.nets, q.net); }
   if (app.page === 'game') base.push(app.reports, app.settings.report, app.settings.games);
   if (app.page === 'sensors') base.push(flatten(x).map(q => q.id));
@@ -698,7 +701,9 @@ function receive(m) {
   else if (m.type === 'clips') { app.clips = m.items; if (app.clipFound) findClips(app.clipQuery); if (['clip', 'home', 'apps'].includes(app.page)) draw(); }
   else if (m.type === 'clipFound') { if (m.query === app.clipQuery) { app.clipFound = new Set(m.ids); if (app.page === 'clip') draw(); } }
   else if (m.type === 'clipCopied') clipCopied(m);
-  else if (m.type === 'convert') { app.convert = m; if (['convert', 'home', 'apps'].includes(app.page)) draw(); }
+  else if (m.type === 'convPages' || m.type === 'convThumb' || m.type === 'convUnlock') toolMessage(m);
+  else if (m.type === 'tools') { app.guide = null; open('convert'); openTools(true); }
+  else if (m.type === 'convert') { app.convert = m; if (tools.open) toolSync(); if (['convert', 'home', 'apps'].includes(app.page)) draw(); }
   else if (m.type === 'send') { app.send = m; m.at = Date.now(); if (['send', 'home', 'apps'].includes(app.page)) draw(); }
   else if (m.type === 'extras') { app.extras = m; draw(); }
   else if (m.type === 'update') { app.update = m; banner(); if (app.page === 'settings') draw(); }

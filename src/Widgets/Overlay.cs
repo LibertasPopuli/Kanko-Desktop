@@ -309,6 +309,8 @@ abstract class Overlay : Form
     /// <summary>Dosya seçme penceresini açar.</summary>
     Action? _pickConvert, _pickSend;
     ConvertDesk? _desk;
+    bool _tools; // dosyaya özel işlemler açık mı
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)] public Action? OpenTools { get; init; }
     TransferDesk? _send;
     RectangleF _convertArea, _sendArea; // her çizimde yeniden doldurulur
     bool _files;                        // üzerinde dosya sürükleniyor
@@ -459,6 +461,7 @@ abstract class Overlay : Form
             }
             Hits.Add((b, id, act));
         }
+        if (desk.Files.Count == 0 || desk.Tools is null) _tools = false;
         if (desk.Busy)
         {
             Write(g, desk.Total > 1 ? $"Dönüştürülüyor, {Math.Min(desk.Done + 1, desk.Total)} / {desk.Total}" : "Dönüştürülüyor…", f, C(Ink), r.X, r.Y + S(24), r.Width);
@@ -493,12 +496,20 @@ abstract class Overlay : Form
         Write(g, desk.Files.Count == 1 ? Path.GetFileName(desk.Files[0]) : $"{desk.Files.Count} dosya", f, C(Ink), r.X, r.Y + S(3), r.Width - S(28));
         Close("conv-clear", desk.Clear);
         float at = r.X, top = r.Y + S(33);
-        foreach (var t in desk.Targets)
+        void Choice(string id, string label, Action act)
         {
-            var label = t.Id == "shrink" ? $"{Converter.Limit(desk.Megabytes)} altına küçült" : t.Name;
             if (at > r.X && at + Measure(g, label, f) + S(22) > r.Right) { at = r.X; top += S(32); }
-            at = Button("conv:" + t.Id, label, at, top, () => _ = desk.Run(t.Id));
+            at = Button(id, label, at, top, act);
         }
+        if (_tools)
+        {
+            Choice("conv-back", "‹ Geri", () => { _tools = false; Redraw(); });
+            foreach (var t in desk.Tools!.Quick) Choice("conv:" + t.Id, t.Id == "shrink" ? $"{Converter.Limit(desk.Megabytes)} altına küçült" : t.Name, () => { _tools = false; _ = desk.Run(t.Id); });
+            if (desk.Tools.Kind != "mixed") Choice("conv-more", desk.Tools.Kind == "doc" ? "Hepsi" : "Sayfaları düzenle", () => { _tools = false; Redraw(); OpenTools?.Invoke(); });
+            return;
+        }
+        foreach (var t in desk.Targets) Choice("conv:" + t.Id, t.Name, () => _ = desk.Run(t.Id));
+        if (desk.Tools is { } own) Choice("conv-tools", own.Name, () => { _tools = true; Redraw(); });
     }
 
     protected override bool ShowWithoutActivation => true;

@@ -222,6 +222,9 @@ sealed class MainForm : Form
             case "conv-remove" when parts.Length == 2 && int.TryParse(parts[1], out var at): _desk.Remove(at); break;
             case "conv-up" when parts.Length == 2 && int.TryParse(parts[1], out var up): _desk.Up(up); break;
             case "conv-run" when parts.Length == 2: _ = _desk.Run(parts[1]); break;
+            case "conv-tool": if (Log.Try("İşlem isteği", null, () => JsonSerializer.Deserialize<ToolJob>(message[10..], Program.Json)) is { Op: not null } job) _ = _desk.RunTool(job); break;
+            case "conv-pages" when parts.Length == 3 && int.TryParse(parts[1], out var first) && first >= 0: _ = _desk.LoadPages(first, parts[2], Say); break;
+            case "conv-unlock" when message.Split(':', 4) is [_, var token, var locked, var password] && int.TryParse(locked, out var which): _ = _desk.Unlock(which, password, token, Say); break;
             case "conv-open" when parts.Length == 2: _desk.Open(parts[1]); break;
             case "conv-show" when parts.Length == 2: _desk.Show(parts[1]); break;
             case "conv-folder-open": _desk.OpenFolder(); break;
@@ -311,7 +314,7 @@ sealed class MainForm : Form
         ListenClipboard(_settings.Clip && !_settings.ClipPaused);
         if (_settings.Mini && _mini is null)
         {
-            _mini = new MiniWindow(_settings, _clips, _desk, _send, p => PickFiles(null, p), ShowMain, () => Set("mini", false)) { Media = _media };
+            _mini = new MiniWindow(_settings, _clips, _desk, _send, p => PickFiles(null, p), ShowMain, () => Set("mini", false)) { Media = _media, OpenTools = OpenTools };
             _mini.Show();
         }
         else if (!_settings.Mini && _mini is not null)
@@ -321,7 +324,7 @@ sealed class MainForm : Form
         }
         if (_settings.Island && _island is null)
         {
-            _island = new Island(_settings, _clips, _desk, _send, p => PickFiles(null, p), ShowMain, () => Set("island", false)) { Media = _media };
+            _island = new Island(_settings, _clips, _desk, _send, p => PickFiles(null, p), ShowMain, () => Set("island", false)) { Media = _media, OpenTools = OpenTools };
             _island.Show();
         }
         else if (!_settings.Island && _island is not null)
@@ -362,6 +365,9 @@ sealed class MainForm : Form
         _mini?.Redraw();
         _island?.Redraw();
     }
+
+    /// <summary>Adadan ya da mini pencereden çağrılır: sayfa düzenleme büyük pencerede yapılır.</summary>
+    void OpenTools() { ShowMain(); Say(new { type = "tools" }); }
 
     void OnSend()
     {
@@ -764,6 +770,44 @@ sealed class MainForm : Form
         using var full = new MemoryStream();
         await _web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, full);
         Small(Image.FromStream(full), .66f, "donustur-sayfasi.png");
+
+        // PDF işlemleri: adadaki düğmeyle açılır, sayfada gerçek tıklamalarla sayfa döndürülür, silinir ve kaydedilir.
+        async Task<string> Js(string script) => (await _web.CoreWebView2.ExecuteScriptAsync(script)).Trim('"');
+        async Task Click(string id) { Cursor.Position = island.HitCenter(id); await Task.Delay(250); mouse_event(0x0002, 0, 0, 0, 0); mouse_event(0x0004, 0, 0, 0, 0); await Task.Delay(500); }
+        var three = Path.Combine(folder, "üç sayfa.pdf");
+        File.WriteAllBytes(three, Pdf.Merge([File.ReadAllBytes(pdf), Pdf.FromImage(File.ReadAllBytes(Path.Combine(folder, "belge.png")))]));
+        _desk.Clear();
+        _desk.Add([three]);
+        await _web.CoreWebView2.ExecuteScriptAsync("open('home')");
+        await Task.Delay(700);
+        Cursor.Position = new Point(screen.Left + screen.Width / 2, screen.Top + 2);
+        await Task.Delay(1500);
+        await Click("conv-tools");
+        Save(island, "ada-islemler.png");
+        await Click("conv-more");
+        for (var i = 0; i < 80 && await Js("app.page + tools.thumbs.size + (tools.items.length === tools.thumbs.size)") is not ("convert3true" or "convert4true"); i++) await Task.Delay(100);
+        var pagesBefore = await Js("tools.items.length");
+        await Js("document.getElementById('pg-0-1').click()");
+        await Js("document.getElementById('pg-right').click()");
+        await Js("document.getElementById('pg-0-1').click()");
+        await Js("document.getElementById('pg-0-0').click()");
+        await Js("document.getElementById('pg-delete').click()");
+        await Js("document.getElementById('opt-mark').click()");
+        await Js("document.getElementById('opt-number').click()");
+        await Js("document.getElementById('tool-pdf').click()");
+        await Task.Delay(300);
+        var saved = await Finish() ? _desk.Results[0].Result : null;
+        var turned = "";
+        if (saved?.Output is { } made)
+        {
+            using (var d = Pdf.Open(File.ReadAllBytes(made), PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import)) turned = $"{d.PageCount}/{d.Pages[0].Rotate}";
+            Pdf.ToImages(File.ReadAllBytes(made), false, (i, n, data) => { if (i == 0) Small(Image.FromStream(new MemoryStream(data)), .42f, "islem-sonucu.png"); });
+        }
+        log += $"\nISLEM: acildi={await Js("tools.open") == "true"} kaydetti={saved?.Error is null && turned == $"{int.Parse(pagesBefore) - 1}/90"} kaldi={_desk.Files.Count == 1} | {pagesBefore} {turned} {saved?.Error}";
+        await Task.Delay(500);
+        using var after = new MemoryStream();
+        await _web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, after);
+        Small(Image.FromStream(after), .66f, "islemler-sayfasi.png");
         return log;
     }
 
@@ -839,6 +883,13 @@ sealed class MainForm : Form
     {
         var json = JsonSerializer.Serialize(message, message.GetType(), Program.Json);
         if (type != "sample") _state[type] = json;
+        Ui(() => { if (_pageReady) _web.CoreWebView2?.PostWebMessageAsJson(json); });
+    }
+
+    /// <summary>Saklanmayan, tek seferlik ileti.</summary>
+    void Say(object message)
+    {
+        var json = JsonSerializer.Serialize(message, message.GetType(), Program.Json);
         Ui(() => { if (_pageReady) _web.CoreWebView2?.PostWebMessageAsJson(json); });
     }
 

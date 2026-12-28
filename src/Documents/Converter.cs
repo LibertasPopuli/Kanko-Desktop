@@ -5,21 +5,21 @@ record Target(string Id, string Name);
 record Result(string Source, string? Output, string? Note, string? Error);
 
 /// <summary>Bir dosyayı istenen türe çevirir. Asıl dosyaya hiçbir zaman yazılmaz.</summary>
-sealed class Converter(Func<string, Task<byte[]>> printPdf)
+sealed partial class Converter(Func<string, Task<byte[]>> printPdf)
 {
     static readonly Dictionary<string, string> Kinds = new(StringComparer.OrdinalIgnoreCase)
     {
         [".jpg"] = "image", [".jpeg"] = "image", [".jfif"] = "image", [".png"] = "image", [".webp"] = "image", [".heic"] = "image", [".heif"] = "image", [".avif"] = "image", [".tif"] = "image", [".tiff"] = "image", [".bmp"] = "image", [".gif"] = "image",
         [".pdf"] = "pdf", [".udf"] = "udf", [".docx"] = "docx", [".docm"] = "docx", [".doc"] = "doc", [".rtf"] = "doc", [".odt"] = "doc", [".txt"] = "txt",
     };
-    static readonly Target[] All = [new("pdf", "PDF"), new("docx", "Word"), new("udf", "UDF"), new("txt", "Metin"), new("jpg", "JPG"), new("png", "PNG"), new("webp", "WEBP"), new("tiff", "TIFF"), new("merge", "Tek PDF yap"), new("shrink", "Küçült")];
+    static readonly Target[] All = [new("pdf", "PDF"), new("docx", "Word"), new("udf", "UDF"), new("txt", "Metin"), new("jpg", "JPG"), new("png", "PNG"), new("webp", "WEBP"), new("tiff", "TIFF")];
     public static string Filter => "Desteklenen dosyalar|" + string.Join(";", Kinds.Keys.Select(k => "*" + k));
     public static string? KindOf(string file) => Kinds.GetValueOrDefault(Path.GetExtension(file));
 
     static string[] For(string file) => KindOf(file) switch
     {
-        "image" => [.. ((string[])["pdf", "jpg", "png", "webp", "tiff"]).Where(t => t != Path.GetExtension(file).ToLowerInvariant() switch { ".jpg" or ".jpeg" or ".jfif" => "jpg", ".tif" or ".tiff" => "tiff", var x => x.TrimStart('.') }), "shrink"],
-        "pdf" => ["docx", "udf", "txt", "jpg", "png", "shrink"],
+        "image" => [.. ((string[])["pdf", "jpg", "png", "webp", "tiff"]).Where(t => t != Path.GetExtension(file).ToLowerInvariant() switch { ".jpg" or ".jpeg" or ".jfif" => "jpg", ".tif" or ".tiff" => "tiff", var x => x.TrimStart('.') })],
+        "pdf" => ["docx", "udf", "txt", "jpg", "png"],
         "docx" => ["pdf", "udf", "txt"],
         "doc" => ["pdf", "docx", "udf", "txt"],
         "udf" => ["pdf", "docx", "txt"],
@@ -29,11 +29,11 @@ sealed class Converter(Func<string, Task<byte[]>> printPdf)
 
     /// <summary>Seçilen dosyaların hepsine uyan türler.</summary>
     public static List<Target> Targets(IReadOnlyList<string> files) => files.Count == 0 ? [] :
-        [.. All.Where(t => t.Id == "merge" ? files.Count > 1 : files.All(f => For(f).Contains(t.Id)))];
+        [.. All.Where(t => files.All(f => For(f).Contains(t.Id)))];
 
     public async Task<Result> Run(string file, string target, string folder, double megabytes)
     {
-        try { return await Work(folder, Path.GetFileNameWithoutExtension(file), file, notes => One(file, target, megabytes, notes)); }
+        try { return await Work(folder, NameOf(file), file, notes => One(file, target, megabytes, notes)); }
         catch (Exception e) { return Failed(file, e); }
     }
 
@@ -43,7 +43,7 @@ sealed class Converter(Func<string, Task<byte[]>> printPdf)
         var current = files[0];
         try
         {
-            return await Work(folder, Path.GetFileNameWithoutExtension(files[0]) + " (birleşik)", files[0], async notes =>
+            return await Work(folder, NameOf(files[0]) + " (birleşik)", files[0], async notes =>
             {
                 var parts = new List<byte[]>();
                 foreach (var f in files)
@@ -72,7 +72,7 @@ sealed class Converter(Func<string, Task<byte[]>> printPdf)
         });
     }
 
-    static async Task<Result> Work(string folder, string name, string source, Func<HashSet<string>, Task<List<(string Suffix, string Ext, byte[] Data)>>> make)
+    static async Task<Result> Work(string folder, string name, string source, Func<HashSet<string>, Task<List<(string Suffix, string Ext, byte[] Data)>>> make, string many = " (sayfalar)")
     {
         var notes = new HashSet<string>();
         var files = await make(notes);
@@ -80,10 +80,10 @@ sealed class Converter(Func<string, Task<byte[]>> printPdf)
         {
             Directory.CreateDirectory(folder);
             string output;
-            if (files.Count == 1) Put(output = Folders.Free(folder, name, files[0].Ext), files[0].Data);
+            if (files.Count == 1) Put(output = Folders.Free(folder, name + files[0].Suffix, files[0].Ext), files[0].Data);
             else
             {
-                Directory.CreateDirectory(output = Folders.Free(folder, name + " (sayfalar)", ""));
+                Directory.CreateDirectory(output = Folders.Free(folder, name + many, ""));
                 foreach (var f in files) Put(Path.Combine(output, name + f.Suffix + f.Ext), f.Data);
             }
             return new Result(source, output, notes.Count > 0 ? string.Join(" ", notes) : null, null);
@@ -98,7 +98,7 @@ sealed class Converter(Func<string, Task<byte[]>> printPdf)
         catch { File.Delete(temp); throw; }
     }
 
-    static async Task<byte[]> ReadFile(string file, HashSet<string> notes)
+    async Task<byte[]> ReadFile(string file, HashSet<string> notes)
     {
         if (new FileInfo(file).Length > 500L << 20) throw new ConvertException("Dosya 500 MB'tan büyük.");
         // Word'de açık duran belge de okunabilsin diye paylaşımlı açılır.
@@ -107,11 +107,12 @@ sealed class Converter(Func<string, Task<byte[]>> printPdf)
         await s.ReadExactlyAsync(data);
         if (data.Length == 0) throw new ConvertException("Dosya boş.");
         if (KindOf(file) == "pdf" && Pdf.Signed(data)) notes.Add("E-imza kopyaya geçmez, imzalı asıl dosyayı sakla.");
+        if (KindOf(file) == "pdf" && _passwords.TryGetValue(file, out var password)) return await Task.Run(() => PdfTools.Unlock(data, password)) ?? data;
         return data;
     }
 
     /// <summary>Word'e iş yaptırır. Word asıl dosyaya değil, geçici kopyaya bakar.</summary>
-    static async Task<byte[]> ByWord(string file, int format, HashSet<string> notes)
+    async Task<byte[]> ByWord(string file, int format, HashSet<string> notes)
     {
         var temp = Directory.CreateTempSubdirectory("kanko-");
         try
@@ -165,14 +166,7 @@ sealed class Converter(Func<string, Task<byte[]>> printPdf)
             }
             catch (ConvertException) when (kind != "doc") { notes.Add("Word kullanılamadı, görünüm yaklaşık olabilir."); }
 
-        var doc = await Task.Run(async () => kind switch
-        {
-            "udf" => Udf.Read(await ReadFile(file, notes)),
-            "docx" => Docx.Read(await ReadFile(file, notes)),
-            "doc" => Docx.Read(await ByWord(file, WordApp.Docx, notes)),
-            "pdf" => Pdf.Read(await ReadFile(file, notes)),
-            _ => PlainText.Read(await ReadFile(file, notes)),
-        });
+        var doc = await ReadDoc(kind, file, notes);
         var bytes = target switch
         {
             "pdf" => await printPdf(await Task.Run(() => Html.Write(doc))),
@@ -186,6 +180,15 @@ sealed class Converter(Func<string, Task<byte[]>> printPdf)
         foreach (var n in doc.Notes) notes.Add(n);
         return Single("." + target, bytes);
     }
+
+    Task<Doc> ReadDoc(string kind, string file, HashSet<string> notes) => Task.Run(async () => kind switch
+    {
+        "udf" => Udf.Read(await ReadFile(file, notes)),
+        "docx" => Docx.Read(await ReadFile(file, notes)),
+        "doc" => Docx.Read(await ByWord(file, WordApp.Docx, notes)),
+        "pdf" => Pdf.Read(await ReadFile(file, notes)),
+        _ => PlainText.Read(await ReadFile(file, notes)),
+    });
 
     public static string Limit(double mb) => mb.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) + " MB";
     public static string Size(long bytes) => Widgets.WidgetData.Bytes(bytes);

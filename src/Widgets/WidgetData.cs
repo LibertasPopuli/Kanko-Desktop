@@ -63,6 +63,7 @@ static class WidgetData
             new("netDown", "net", "İnternet", "Ağ", "İndirme", "↓ " + Bytes(s.Net.Sum(n => n.Down)) + "/sn"),
             new("netUp", "net", "İnternet", "Ağ", "Yükleme", "↑ " + Bytes(s.Net.Sum(n => n.Up)) + "/sn"),
         };
+        if (s.Gpus.Count == 0) list.RemoveAll(i => i.Group == "gpu"); // okunabilen ekran kartı yoksa seçenek de olmasın
         foreach (var v in s.Volumes.Where(v => v.Total > 0))
         {
             var full = 100.0 * v.Used / v.Total;

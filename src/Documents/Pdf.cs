@@ -11,16 +11,16 @@ namespace Kanko.Documents;
 
 static class Pdf
 {
-    const string Locked = "PDF parolalı, önce parolasını kaldırman gerekiyor.", Broken = "PDF bozuk, açılamadı.";
+    public const string Locked = "PDF şifreli. “PDF işlemleri”nde şifresini yazınca açılır.", Broken = "PDF bozuk, açılamadı.";
 
-    static PdfDocument Open(byte[] file, PdfDocumentOpenMode mode)
+    public static PdfDocument Open(byte[] file, PdfDocumentOpenMode mode)
     {
         try { return PdfReader.Open(new MemoryStream(file), mode); }
         catch (PdfReaderException e) { throw new ConvertException(e.Message.Contains("password", StringComparison.OrdinalIgnoreCase) ? Locked : Broken); }
         catch (Exception e) when (e is not ConvertException) { Log.Error("PDF okuma", e); throw new ConvertException(Broken); }
     }
 
-    static byte[] Save(PdfDocument d) { using var s = new MemoryStream(); d.Save(s, false); return s.ToArray(); }
+    public static byte[] Save(PdfDocument d) { using var s = new MemoryStream(); d.Save(s, false); return s.ToArray(); }
 
     /// <summary>İmza alanı izi; dönüştürülen kopyada imza geçersiz olur.</summary>
     public static bool Signed(byte[] file) => file.AsSpan().IndexOf("/ByteRange"u8) >= 0;
@@ -37,10 +37,11 @@ static class Pdf
     }
 
     /// <summary>Her resim bir A4 sayfasına, oranı bozulmadan ve sayfa yönü resme göre seçilerek yerleşir.</summary>
-    public static byte[] FromImage(byte[] image)
+    public static byte[] FromImage(byte[] image) => FromImages(Images.ForPdf(image));
+    public static byte[] FromImages(IEnumerable<(byte[] Data, int Width, int Height)> images)
     {
         using var to = new PdfDocument();
-        foreach (var (data, width, height) in Images.ForPdf(image))
+        foreach (var (data, width, height) in images)
         {
             var page = to.AddPage();
             var (w, h) = width > height ? (841.9, 595.3) : (595.3, 841.9);
@@ -220,59 +221,77 @@ static class Pdf
     static readonly Lock Pdfium = new();
     static bool _ready;
 
-    public static unsafe void ToImages(byte[] file, bool png, Action<int, int, byte[]> page)
+    public static void ToImages(byte[] file, bool png, Action<int, int, byte[]> page) =>
+        Render(file, (w, h) => Math.Min(200, 72 * 6000 / Math.Max(w, h)), png ? null : 90, (i, n, data) => { page(i, n, data); return true; });
+
+    /// <summary>Uzun kenarı side piksel olan küçük resimler. page false dönerse durur.</summary>
+    public static void Thumbs(byte[] file, int side, Func<int, int, byte[], bool> page) => Render(file, (w, h) => 72 * side / Math.Max(w, h), 80, page);
+
+    /// <summary>quality boşsa PNG. PDFium aynı anda tek iş yapabilir; kilit sayfa sayfa alınır ki uzun iş ötekini bekletmesin.</summary>
+    static unsafe void Render(byte[] file, Func<double, double, double> resolution, long? quality, Func<int, int, byte[], bool> page)
     {
-        lock (Pdfium)
+        fixed (byte* data = file)
         {
-            if (!_ready) { FPDF_InitLibrary(); _ready = true; }
-            fixed (byte* data = file)
+            nint doc, form;
+            void* info;
+            int count;
+            lock (Pdfium)
             {
-                var doc = FPDF_LoadMemDocument64(data, (nuint)file.Length, 0);
+                if (!_ready) { FPDF_InitLibrary(); _ready = true; }
+                doc = FPDF_LoadMemDocument64(data, (nuint)file.Length, 0);
                 if (doc == 0) throw new ConvertException(FPDF_GetLastError() == 4 ? Locked : Broken);
                 // Doldurulmuş form alanları da çizilsin.
-                var info = NativeMemory.AllocZeroed(1024);
+                info = NativeMemory.AllocZeroed(1024);
                 *(int*)info = 2;
-                var form = FPDFDOC_InitFormFillEnvironment(doc, info);
-                try
-                {
-                    var count = FPDF_GetPageCount(doc);
-                    for (var i = 0; i < count; i++)
-                    {
-                        var p = FPDF_LoadPage(doc, i);
-                        if (p == 0) throw new ConvertException(Broken);
-                        try
-                        {
-                            double pw = FPDF_GetPageWidthF(p), ph = FPDF_GetPageHeightF(p), dpi = Math.Min(200, 72 * 6000 / Math.Max(pw, ph));
-                            int w = Math.Max(1, (int)(pw * dpi / 72)), h = Math.Max(1, (int)(ph * dpi / 72));
-                            using var bmp = new Bitmap(w, h, PixelFormat.Format32bppRgb);
-                            var bits = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb);
-                            var target = FPDFBitmap_CreateEx(w, h, 3, bits.Scan0, bits.Stride);
-                            FPDFBitmap_FillRect(target, 0, 0, w, h, 0xFFFFFFFF);
-                            FPDF_RenderPageBitmap(target, p, 0, 0, w, h, 0, 1);
-                            if (form != 0) FPDF_FFLDraw(form, target, p, 0, 0, w, h, 0, 1);
-                            FPDFBitmap_Destroy(target);
-                            bmp.UnlockBits(bits);
-                            bmp.SetResolution((float)dpi, (float)dpi);
-                            using var s = new MemoryStream();
-                            if (png) bmp.Save(s, ImageFormat.Png);
-                            else
-                            {
-                                using var options = new EncoderParameters(1);
-                                options.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 90L);
-                                bmp.Save(s, ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid), options);
-                            }
-                            page(i, count, s.ToArray());
-                        }
-                        finally { FPDF_ClosePage(p); }
-                    }
-                }
-                finally
+                form = FPDFDOC_InitFormFillEnvironment(doc, info);
+                count = FPDF_GetPageCount(doc);
+            }
+            try
+            {
+                for (var i = 0; i < count; i++) if (!page(i, count, One(doc, form, i, resolution, quality))) return;
+            }
+            finally
+            {
+                lock (Pdfium)
                 {
                     if (form != 0) FPDFDOC_ExitFormFillEnvironment(form);
                     NativeMemory.Free(info);
                     FPDF_CloseDocument(doc);
                 }
             }
+        }
+    }
+
+    static byte[] One(nint doc, nint form, int i, Func<double, double, double> resolution, long? quality)
+    {
+        lock (Pdfium)
+        {
+            var p = FPDF_LoadPage(doc, i);
+            if (p == 0) throw new ConvertException(Broken);
+            try
+            {
+                double pw = FPDF_GetPageWidthF(p), ph = FPDF_GetPageHeightF(p), dpi = resolution(pw, ph);
+                int w = Math.Max(1, (int)(pw * dpi / 72)), h = Math.Max(1, (int)(ph * dpi / 72));
+                using var bmp = new Bitmap(w, h, PixelFormat.Format32bppRgb);
+                var bits = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb);
+                var target = FPDFBitmap_CreateEx(w, h, 3, bits.Scan0, bits.Stride);
+                FPDFBitmap_FillRect(target, 0, 0, w, h, 0xFFFFFFFF);
+                FPDF_RenderPageBitmap(target, p, 0, 0, w, h, 0, 1);
+                if (form != 0) FPDF_FFLDraw(form, target, p, 0, 0, w, h, 0, 1);
+                FPDFBitmap_Destroy(target);
+                bmp.UnlockBits(bits);
+                bmp.SetResolution((float)Math.Max(1, dpi), (float)Math.Max(1, dpi));
+                using var s = new MemoryStream();
+                if (quality is not { } q) bmp.Save(s, ImageFormat.Png);
+                else
+                {
+                    using var options = new EncoderParameters(1);
+                    options.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, q);
+                    bmp.Save(s, ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid), options);
+                }
+                return s.ToArray();
+            }
+            finally { FPDF_ClosePage(p); }
         }
     }
 

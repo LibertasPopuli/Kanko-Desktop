@@ -279,7 +279,84 @@ static class Program
         Check(Documents.Pdf.Shrink(big, big.Length / 3) is { Reached: true }, "PDF küçültme");
         try { Documents.Pdf.Read(two); Check(false, "taranmış PDF"); } catch (Documents.ConvertException) { }
         try { Documents.Udf.Read([1, 2, 3]); Check(false, "bozuk UDF"); } catch (Documents.ConvertException) { }
-        Check(string.Join(",", Documents.Converter.Targets(["a.pdf", "b.PDF"]).Select(t => t.Id)) == "docx,udf,txt,jpg,png,merge,shrink" && Documents.Converter.Targets(["a.docx", "b.jpg"]).Select(t => t.Id).SequenceEqual(["pdf", "merge"]) && Documents.Converter.Targets(["a.exe"]).Count == 0, "dönüşüm seçenekleri");
+        Check(string.Join(",", Documents.Converter.Targets(["a.pdf", "b.PDF"]).Select(t => t.Id)) == "docx,udf,txt,jpg,png" && Documents.Converter.Targets(["a.docx", "b.jpg"]).Select(t => t.Id).SequenceEqual(["pdf"]) && Documents.Converter.Targets(["a.exe"]).Count == 0, "dönüşüm seçenekleri");
+        string Own(params string[] f) => Documents.Converter.ToolsFor(f) is { } t ? $"{t.Name}/{t.Kind}/{string.Join(",", t.Quick.Select(q => q.Id))}" : "yok";
+        Check((Own("a.pdf"), Own("a.pdf", "b.PDF"), Own("a.jpg", "b.JPEG"), Own("a.jpg", "b.png"), Own("a.tif"), Own("a.udf"), Own("a.docx", "b.udf"), Own("a.txt"), Own("a.txt", "b.pdf"))
+            == ("PDF işlemleri/pdf/shrink", "PDF işlemleri/pdf/merge,shrink", "JPG işlemleri/image/merge,shrink", "Resim işlemleri/image/merge,shrink", "TIFF işlemleri/tiff/", "UDF işlemleri/doc/", "Belge işlemleri/doc/merge", "yok", "Dosya işlemleri/mixed/merge"), "dosyaya özel işlemler");
+        TestTools(png).GetAwaiter().GetResult();
+    }
+
+    /// <summary>Dosyaya özel işlemler: gerçek dosyalarla, sonuç yeniden açılarak denetlenir.</summary>
+    static async Task TestTools(byte[] png)
+    {
+        var temp = Directory.CreateTempSubdirectory("kanko-test-");
+        try
+        {
+            string At(string name, byte[] data) { var p = Path.Combine(temp.FullName, name); File.WriteAllBytes(p, data); return p; }
+            // Genişliği 101, 102, 103 olan üç sayfa; ilk sayfadan ikinciye bağlantı ve ortak kaynak listesi var.
+            static byte[] Pages(params int[] widths)
+            {
+                using var d = new PdfSharp.Pdf.PdfDocument();
+                foreach (var w in widths) { var p = d.AddPage(); p.Width = PdfSharp.Drawing.XUnit.FromPoint(w * 3); p.Height = PdfSharp.Drawing.XUnit.FromPoint(500); }
+                if (widths.Length > 1) d.Pages[0].AddDocumentLink(new PdfSharp.Pdf.PdfRectangle(new PdfSharp.Drawing.XRect(5, 5, 50, 50)), 2);
+                return Documents.Pdf.Save(d);
+            }
+            static (string Pages, int Objects) Look(byte[] file)
+            {
+                using var d = Documents.Pdf.Open(file, PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import);
+                return (string.Join(" ", d.Pages.Cast<PdfSharp.Pdf.PdfPage>().Select(p => $"{Math.Round(p.MediaBox.Width / 3)}:{p.Rotate}")), d.Internals.GetAllObjects().OfType<PdfSharp.Pdf.PdfDictionary>().Count(o => o.Elements.GetName("/Type") == "/Page"));
+            }
+            string a = At("a.pdf", Pages(101, 102, 103)), b = At("b.pdf", Pages(104));
+            var converter = new Documents.Converter(_ => throw new InvalidOperationException());
+            async Task<List<Documents.Result>> Run(string[] files, Documents.ToolJob job, double mb = 5) => await converter.Tool(files, job, Path.Combine(temp.FullName, "sonuç"), mb, _ => { });
+            static byte[] Out(Documents.Result r) => File.ReadAllBytes(r.Output ?? throw new Exception("işlem: " + r.Error));
+            static List<Documents.PageRef> P(params (int, int, int)[] p) => [.. p.Select(x => new Documents.PageRef(x.Item1, x.Item2, x.Item3))];
+
+            Check(Look(Out((await Run([a], new("pdf", P((0, 2, 0), (0, 0, 90)))))[0])) == ("103:0 101:90", 2), "sayfa sıralama, döndürme ve silme; silinen sayfa dosyada kalmamalı");
+            Check(Look(Out((await Run([a], new("pdf", P((0, 0, 0), (0, 1, 270), (0, 2, 0)))))[0])) == ("101:0 102:270 103:0", 3), "yalnızca döndürme");
+            var joined = (await Run([a, b], new("pdf", P((1, 0, 0), (0, 0, 0), (0, 1, 0)), Number: true, Stamp: "Ek-1")))[0];
+            Check(Look(Out(joined)).Pages == "104:0 101:0 102:0", "sayfa düzenleyerek birleştirme");
+            using (var text = UglyToad.PdfPig.PdfDocument.Open(Out(joined)))
+                Check(string.Join("|", text.GetPages().Select(p => p.Text.Replace(" ", ""))) == "Ek-11/3|Ek-22/3|3/3", "damga ve numara: " + string.Join("|", text.GetPages().Select(p => p.Text)));
+            var split = (await Run([a], new("split", P((0, 0, 0), (0, 1, 0), (0, 2, 0)), Every: 2)))[0];
+            Check(Directory.GetFiles(split.Output!).Order().Select(f => Look(File.ReadAllBytes(f)).Pages).SequenceEqual(["101:0 102:0", "103:0"]), "PDF bölme");
+            Check((await Run([a, b], new("each", P((0, 0, 0), (1, 0, 180))))).Select(r => Look(Out(r)).Pages).SequenceEqual(["101:0", "104:180"]), "ayrı ayrı kaydetme");
+
+            var closed = At("kilitli.pdf", Out((await Run([a], new("pdf", P((0, 0, 0), (0, 1, 0), (0, 2, 0)), Password: "gizli")))[0]));
+            Check((await Run([closed], new("pdf", P((0, 0, 0)))))[0].Error == Documents.Pdf.Locked && !await converter.Unlock(closed, "yanlış") && await converter.Unlock(closed, "gizli"), "PDF şifresi");
+            Check(Look(Out((await Run([closed], new("pdf", P((0, 0, 0), (0, 1, 0)))))[0])).Pages == "101:0 102:0", "şifresi yazılan PDF");
+            var thumbs = 0;
+            await converter.Thumbs(closed, (i, n, jpg) => { using var t = Image.FromStream(new MemoryStream(jpg)); if (n == 3 && Math.Max(t.Width, t.Height) is >= 238 and <= 241) thumbs++; return i < 1; });
+            Check(thumbs == 2, "küçük resimler");
+
+            // Konum bilgisi olan fotoğraf
+            byte[] photo;
+            using (var i = new ImageMagick.MagickImage(png))
+            {
+                i.Resize(400, 300);
+                var exif = new ImageMagick.ExifProfile();
+                exif.SetValue(ImageMagick.ExifTag.GPSLatitudeRef, "N");
+                exif.SetValue(ImageMagick.ExifTag.Make, "KankoFoto");
+                i.SetProfile(exif);
+                photo = i.ToByteArray(ImageMagick.MagickFormat.Jpeg);
+            }
+            string j = At("foto.jpg", photo), k = At("resim.png", png);
+            (uint, uint, bool) Photo(byte[] x) { using var i = new ImageMagick.MagickImage(x); return (i.Width, i.Height, i.GetExifProfile() is not null || x.AsSpan().IndexOf("KankoFoto"u8) >= 0); }
+            Check(Photo(photo) == (400, 300, true) && Photo(Out((await Run([j], new("each", P((0, 0, 90)), Strip: true)))[0])) == (300, 400, false) && Photo(Out((await Run([j], new("each", P((0, 0, 0)))))[0])) == (400, 300, true), "resim döndürme ve konum silme");
+            var sheet = Out((await Run([j], new("each", P((0, 0, 0)), Strip: true)))[0]);
+            Check(!Photo(sheet).Item3, "yalnızca konum silme");
+            Check(Out((await Run([k], new("each", P((0, 0, 0)), Shrink: true), 0.1))[0]).Length <= 104_858, "resim işlemi küçültme");
+            var tiff = At("çok.tiff", Out((await Run([j, k], new("tiff", P((1, 0, 0), (0, 0, 0)))))[0]));
+            using (var all = Documents.Images.Open(File.ReadAllBytes(tiff))) Check(all.Count == 2 && all[0].Width == 1600 && all[1].Width == 400, "tek TIFF");
+            var parts = (await Run([tiff], new("jpg", P((0, 1, 0), (0, 0, 0)))))[0];
+            Check(Directory.GetFiles(parts.Output!, "*.jpg").Order().Select(f => Photo(File.ReadAllBytes(f)).Item1).SequenceEqual([400u, 1600u]), "TIFF sayfalarını ayırma");
+            using (var pdf = Documents.Pdf.Open(Out((await Run([j, k], new("pdf", P((0, 0, 90), (1, 0, 0)), Strip: true)))[0]), PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import)) Check(pdf.PageCount == 2 && pdf.Pages[0].Height > pdf.Pages[0].Width, "resimlerden PDF");
+
+            string u = At("bir.udf", Documents.Udf.Write(SampleDoc())), w = At("iki.docx", Documents.Docx.Write(SampleDoc()));
+            Check(Documents.Udf.Read(Out((await Run([u, w], new("join")))[0])).Text().Split("İkinci sayfa").Length == 3 && Documents.Docx.Read(Out((await Run([w, u], new("join")))[0])).Text().Split("İkinci sayfa").Length == 3, "belge birleştirme");
+            Check((await Run([u, w], new("images"))).All(r => r.Error is null && (File.Exists(r.Output) || Directory.EnumerateFiles(r.Output!).Any())), "belgeden resim çıkarma");
+        }
+        finally { temp.Delete(true); }
     }
 
     static void TestBatteries()

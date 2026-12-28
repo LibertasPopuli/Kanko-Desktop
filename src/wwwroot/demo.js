@@ -1,6 +1,6 @@
 'use strict';
 // Uygulama dışında, tarayıcıda arayüzü denemek için uydurma veriler.
-{ const seen = new URLSearchParams(location.search).get('seen'); receive({ type: 'app', version: '1.11.0', first: seen === 'ilk', seen: seen === 'ilk' ? null : seen || '1.11.0' }); }
+{ const seen = new URLSearchParams(location.search).get('seen'); receive({ type: 'app', version: '1.12.0', first: seen === 'ilk', seen: seen === 'ilk' ? null : seen || '1.12.0' }); }
 { const at = new URLSearchParams(location.search).get('saat'); if (at) { const [d, m] = at.split(','); const t = new Date(d); if (m) t.setMinutes(+m); const real = sky.update; sky.update = () => real(t); app.clock = () => t; sky.update(); } } // ?saat=2026-06-21T12:00+03:00 manzarayı o ana kurar
 const demoExtras = !location.search.includes('kapali');
 const G = 2 ** 30, wave = (t, p, a, b) => a + (b - a) * (.5 + .35 * Math.sin(t / p) + .15 * Math.sin(t / p * 3.7));
@@ -44,7 +44,7 @@ else {
   const t = (...list) => list.map(([id, name]) => ({ id, name }));
   receive({ type: 'convert', mb: 5, folder: 'C:\\Users\\Örnek\\Documents\\Kanko Desktop\\Dönüştürülenler', busy: location.search.includes('mesgul'), done: 1, total: 3, notice: null,
     files: location.search.includes('bos') ? [] : ['Dava dilekçesi.pdf', 'Ek 1 sözleşme.pdf', 'Ek 2 çok uzun isimli bir banka dekontu taraması 14 Ocak 2026 tarihli.pdf'],
-    targets: t(['docx', 'Word'], ['udf', 'UDF'], ['txt', 'Metin'], ['jpg', 'JPG'], ['png', 'PNG'], ['merge', 'Tek PDF yap'], ['shrink', 'Küçült']),
+    targets: t(['docx', 'Word'], ['udf', 'UDF'], ['txt', 'Metin'], ['jpg', 'JPG'], ['png', 'PNG']), last: null, tools: { name: 'PDF işlemleri', kind: 'pdf', quick: [] },
     results: [{ id: '1', source: 'Vekaletname.docx', name: 'Vekaletname.udf', note: "Göndermeden önce UYAP Editör'de kontrol et." }, { id: '2', source: 'tarama.pdf', error: 'Bu PDF taranmış görünüyor, içinde seçilebilir yazı yok.' }] });
   // ?qr=kapali | bos | dolu (varsayılan)
   const qr = new URLSearchParams(location.search).get('qr') || 'dolu', rnd = n => Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => {
@@ -63,3 +63,20 @@ receive({ type: 'update', state: 'available', version: '1.1.0' });
 for (let i = 0; i < 120; i++) receive({ type: 'sample', data: fake(i, Date.now() - (120 - i) * 1000) });
 let step = 120;
 setInterval(() => receive({ type: 'sample', data: fake(step++, Date.now()) }), 1000);
+
+// Dosyaya özel işlemler: uydurma sayfalar
+toolSync = (real => force => {
+  const before = tools.token; real(force);
+  if (tools.token === before) return;
+  const token = tools.token, colors = ['#fff', '#f4f1ea', '#eef3f8'];
+  app.convert.files.forEach((f, file) => {
+    if (app.demoLocked === file) return receive({ type: 'convPages', token, file, count: 0, locked: true });
+    const count = app.convert.tools.kind === 'image' ? 1 : 4 - file;
+    receive({ type: 'convPages', token, file, count });
+    for (let page = 0; page < count; page++) {
+      const c = document.createElement('canvas'); c.width = 170; c.height = 240; const g = c.getContext('2d');
+      g.fillStyle = colors[file % 3]; g.fillRect(0, 0, 170, 240); g.fillStyle = '#333'; g.font = '600 34px Outfit'; g.fillText(String(page + 1), 18, 48); g.fillStyle = '#9aa'; for (let y = 70; y < 210; y += 14) g.fillRect(18, y, 90 + (y * 7 + page * 31) % 44, 5);
+      receive({ type: 'convThumb', token, file, page, src: c.toDataURL('image/jpeg').split(',')[1] });
+    }
+  });
+})(toolSync);

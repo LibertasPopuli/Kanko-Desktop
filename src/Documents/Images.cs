@@ -12,7 +12,7 @@ static class Images
     }
 
     /// <summary>Türü uzantıdan değil içerikten anlar; tanımadığı hiçbir şeyi ImageMagick'e vermez.</summary>
-    static MagickFormat? Sniff(ReadOnlySpan<byte> b)
+    public static MagickFormat? Sniff(ReadOnlySpan<byte> b)
     {
         if (b.Length < 16) return null;
         if (b.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF])) return MagickFormat.Jpeg;
@@ -28,7 +28,7 @@ static class Images
     static ConvertException Broken => new("Resim açılamadı, dosya bozuk ya da desteklenmiyor.");
 
     /// <summary>Bütün sayfalar (çok sayfalı TIFF); hareketli resimlerin ilk karesi. Fotoğrafın yönü düzeltilir.</summary>
-    static MagickImageCollection Open(byte[] data)
+    public static MagickImageCollection Open(byte[] data)
     {
         var format = Sniff(data) ?? throw Broken;
         var all = new MagickImageCollection();
@@ -41,7 +41,7 @@ static class Images
         catch (MagickException) { all.Dispose(); throw Broken; }
     }
 
-    static byte[] Jpeg(IMagickImage<byte> i, uint quality)
+    public static byte[] Jpeg(IMagickImage<byte> i, uint quality)
     {
         using var c = i.Clone();
         if (c.HasAlpha) { c.BackgroundColor = MagickColors.White; c.Alpha(AlphaAction.Remove); }
@@ -59,6 +59,21 @@ static class Images
             if (target == "webp") i.Quality = 90;
             return i.ToByteArray(target == "png" ? MagickFormat.Png : MagickFormat.WebP);
         })];
+    }
+
+    /// <summary>İçeriğe göre dosya uzantısı; resim değilse null.</summary>
+    public static string? Extension(byte[] data) => Sniff(data) switch { MagickFormat.Jpeg => ".jpg", MagickFormat.Png => ".png", MagickFormat.Gif => ".gif", MagickFormat.Bmp => ".bmp", MagickFormat.Tiff => ".tiff", MagickFormat.WebP => ".webp", MagickFormat.Heic => ".heic", MagickFormat.Avif => ".avif", _ => null };
+
+    public static void Thumbs(byte[] data, int side, Func<int, int, byte[], bool> page)
+    {
+        using var all = Open(data);
+        for (var i = 0; i < all.Count; i++)
+        {
+            using var small = all[i].Clone();
+            small.Strip();
+            small.Thumbnail((uint)side, (uint)side);
+            if (!page(i, all.Count, Jpeg(small, 78))) return;
+        }
     }
 
     /// <summary>PDF'e gömülecek sayfalar. Düz JPEG'e dokunulmaz, kalite kaybı olmaz.</summary>
@@ -112,4 +127,56 @@ static class Images
         var jpg = i.ToByteArray(MagickFormat.Jpeg);
         return jpg.Length < now * 9 / 10 ? (jpg, (int)i.Width, (int)i.Height, gray) : null;
     }
+}
+
+/// <summary>Resim sayfalarını tek tek düzenler. Son açılan dosya, sıradaki sayfa da ondansa yeniden okunmaz.</summary>
+sealed class ImageFrames : IDisposable
+{
+    MagickImageCollection? _open;
+    int _file = -1;
+    readonly MagickImageCollection _kept = [];
+
+    IMagickImage<byte> Get(int file, byte[] data, int page, int turn, bool strip)
+    {
+        if (_file != file) { _open?.Dispose(); _open = null; _open = Images.Open(data); _file = file; }
+        if (page < 0 || page >= _open!.Count) throw new ConvertException("Dosya bu arada değişmiş, yeniden ekle.");
+        var i = _open[page].Clone();
+        if (turn % 360 != 0) { i.Rotate(turn); i.ResetPage(); }
+        if (strip)
+        {
+            // Konum, tarih ve cihaz bilgisi gider; renklerin doğru görünmesini sağlayan profil kalır.
+            var color = i.GetColorProfile();
+            i.Strip();
+            if (color is not null) i.SetProfile(color);
+        }
+        return i;
+    }
+
+    public (byte[], int, int) ForPdf(int file, byte[] data, int page, int turn, bool strip)
+    {
+        if (turn % 360 == 0 && !strip && Images.Sniff(data) == MagickFormat.Jpeg) return Images.ForPdf(data)[0];
+        using var i = Get(file, data, page, turn, strip);
+        return (Images.Jpeg(i, 92), (int)i.Width, (int)i.Height);
+    }
+
+    public void Keep(int file, byte[] data, int page, int turn, bool strip)
+    {
+        var i = Get(file, data, page, turn, strip);
+        i.Settings.Compression = CompressionMethod.LZW;
+        _kept.Add(i);
+    }
+    public byte[] Tiff() => _kept.ToByteArray(MagickFormat.Tiff);
+
+    /// <summary>Tek resim. Değişiklik istenmediyse asıl dosya aynen döner; tarayıcıların açamadığı türler JPG olur.</summary>
+    public (string, byte[]) Single(int file, byte[] data, int page, int turn, bool strip, bool jpg)
+    {
+        var format = Images.Sniff(data);
+        if (turn % 360 == 0 && !strip && (format == MagickFormat.Jpeg || !jpg && format is (MagickFormat.Png or MagickFormat.WebP))) return (Images.Extension(data)!, data);
+        using var i = Get(file, data, page, turn, strip);
+        if (!jpg && format is (MagickFormat.Png or MagickFormat.Gif or MagickFormat.Bmp)) return (".png", i.ToByteArray(MagickFormat.Png));
+        if (!jpg && format == MagickFormat.WebP) { i.Quality = 90; return (".webp", i.ToByteArray(MagickFormat.WebP)); }
+        return (".jpg", Images.Jpeg(i, 94));
+    }
+
+    public void Dispose() { _open?.Dispose(); _kept.Dispose(); }
 }
