@@ -28,11 +28,11 @@ static class Docx
     {
         ZipArchive zip;
         try { zip = new ZipArchive(new MemoryStream(file)); }
-        catch (InvalidDataException) { throw new ConvertException(file is [0xD0, 0xCF, ..] ? "Bu belge parolalı ya da eski Word biçiminde. Word'de açıp .docx olarak kaydet." : "Word belgesi bozuk, açılamadı."); }
+        catch (InvalidDataException) { throw new ConvertException(file is [0xD0, 0xCF, ..] ? L.T("Bu belge parolalı ya da eski Word biçiminde. Word'de açıp .docx olarak kaydet.") : L.T("Word belgesi bozuk, açılamadı.")); }
         using (zip)
         {
             try { return new Reader(zip).Read(); }
-            catch (System.Xml.XmlException) { throw new ConvertException("Word belgesi bozuk, açılamadı."); }
+            catch (System.Xml.XmlException) { throw new ConvertException(L.T("Word belgesi bozuk, açılamadı.")); }
         }
     }
 
@@ -179,15 +179,15 @@ static class Docx
         // ---- Belge ----
         public Doc Read()
         {
-            var root = SafeXml.Parse(SafeXml.Read(Find(_main) ?? throw new ConvertException("Bu dosya bir Word belgesi değil."))).Root!;
-            var body = root.Element(W + "body") ?? throw new ConvertException("Bu dosya bir Word belgesi değil.");
-            if (_zip.Entries.Any(e => e.FullName.StartsWith("_xmlsignatures/"))) _doc.Notes.Add("E-imza kopyaya geçmez, imzalı asıl dosyayı sakla.");
+            var root = SafeXml.Parse(SafeXml.Read(Find(_main) ?? throw new ConvertException(L.T("Bu dosya bir Word belgesi değil.")))).Root!;
+            var body = root.Element(W + "body") ?? throw new ConvertException(L.T("Bu dosya bir Word belgesi değil."));
+            if (_zip.Entries.Any(e => e.FullName.StartsWith("_xmlsignatures/"))) _doc.Notes.Add(L.T("E-imza kopyaya geçmez, imzalı asıl dosyayı sakla."));
             var section = body.Element(W + "sectPr") ?? body.Descendants(W + "sectPr").LastOrDefault();
             if (section?.Element(W + "pgMar") is { } m)
                 (_doc.Left, _doc.Right, _doc.Top, _doc.Bottom) = (Pt(V(m, "left") ?? V(m, "start")) ?? 70.9, Pt(V(m, "right") ?? V(m, "end")) ?? 70.9, Math.Abs(Pt(V(m, "top")) ?? 70.9), Math.Abs(Pt(V(m, "bottom")) ?? 70.9));
             if (section?.Element(W + "pgSz") is { } size) _doc.Landscape = V(size, "orient") == "landscape" || Pt(V(size, "w")) > Pt(V(size, "h"));
             Blocks(body, _doc.Body);
-            if (_used.Count > 0) _doc.Notes.Add("Dipnotlar belgenin sonuna yazıldı.");
+            if (_used.Count > 0) _doc.Notes.Add(L.T("Dipnotlar belgenin sonuna yazıldı."));
             for (var i = 0; i < _used.Count; i++) _doc.Body.Add(new Para { Runs = [new($"[{i + 1}] {_used[i]}") { Size = 10 }], Before = i == 0 ? 12 : 0 });
             _doc.Header = Side(section, "headerReference");
             _doc.Footer = Side(section, "footerReference");
@@ -325,7 +325,7 @@ static class Docx
                     var extent = d.Descendants(P + "extent").FirstOrDefault();
                     double Size(string n) => double.TryParse((string?)extent?.Attribute(n), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v > 0 ? v / 12700 : 120;
                     if (_links.TryGetValue(link, out var t) && Find(t) is { } file && Images.ForDocument(SafeXml.Read(file)) is { } data) p.Runs.Add(new("") { Image = new(data, Size("cx"), Size("cy")) });
-                    else _doc.Notes.Add("Bir resim taşınamadı.");
+                    else _doc.Notes.Add(L.T("Bir resim taşınamadı."));
                 }
             }
             if (p.Runs.Count == 0) p.Runs.Add(Make("", mark));
@@ -469,7 +469,7 @@ static class Docx
 
         void Write(StringBuilder s, Picture i, double width)
         {
-            if (Images.ForDocument(i.Data) is not { } data) { doc.Notes.Add("Bir resim taşınamadı."); return; }
+            if (Images.ForDocument(i.Data) is not { } data) { doc.Notes.Add(L.T("Bir resim taşınamadı.")); return; }
             Pictures.Add(new(data, i.Width, i.Height));
             var n = Pictures.Count;
             var k = Math.Min(1, width / Math.Max(1, i.Width));

@@ -22,10 +22,10 @@ sealed partial class Converter
         var kinds = files.Select(KindOf).ToHashSet();
         var types = files.Select(f => Path.GetExtension(f).ToLowerInvariant() switch { ".jpg" or ".jpeg" or ".jfif" => "JPG", ".tif" or ".tiff" => "TIFF", ".heic" or ".heif" => "HEIC", ".docx" or ".docm" or ".doc" => "Word", var x => x.TrimStart('.').ToUpperInvariant() }).ToHashSet();
         var type = types.Count == 1 ? types.First() : null;
-        if (kinds.SetEquals(["pdf"])) return new("PDF işlemleri", "pdf", [.. merge, Smaller]);
-        if (kinds.SetEquals(["image"])) return new((type ?? "Resim") + " işlemleri", type == "TIFF" ? "tiff" : "image", type == "TIFF" ? merge : [.. merge, Smaller]);
-        if (kinds.IsSubsetOf(["docx", "doc", "udf"])) return new((type ?? "Belge") + " işlemleri", "doc", merge);
-        return many ? new("Dosya işlemleri", "mixed", merge) : null;
+        if (kinds.SetEquals(["pdf"])) return new(L.T("PDF işlemleri"), "pdf", [.. merge, Smaller]);
+        if (kinds.SetEquals(["image"])) return new((type ?? L.T("Resim")) + L.T(" işlemleri"), type == "TIFF" ? "tiff" : "image", type == "TIFF" ? merge : [.. merge, Smaller]);
+        if (kinds.IsSubsetOf(["docx", "doc", "udf"])) return new((type ?? L.T("Belge")) + L.T(" işlemleri"), "doc", merge);
+        return many ? new(L.T("Dosya işlemleri"), "mixed", merge) : null;
     }
 
     /// <summary>Şifreli PDF'in şifresini bu oturum için hatırlar; dosya bundan sonra bütün işlemlerde açılabilir.</summary>
@@ -54,18 +54,18 @@ sealed partial class Converter
         {
             if (kind == "doc")
             {
-                if (job.Op == "join") return [await Work(folder, NameOf(files[0]) + " (birleşik)", files[0], notes => Join(files, notes, f => current = f, progress))];
+                if (job.Op == "join") return [await Work(folder, NameOf(files[0]) + L.T(" (birleşik)"), files[0], notes => Join(files, notes, f => current = f, progress))];
                 List<Result> each = [];
                 foreach (var f in files)
                 {
-                    try { each.Add(await Work(folder, NameOf(f), current = f, notes => DocImages(f, notes), " (resimler)")); }
+                    try { each.Add(await Work(folder, NameOf(f), current = f, notes => DocImages(f, notes), L.T(" (resimler)"))); }
                     catch (Exception e) { each.Add(Failed(f, e)); }
                     progress(each.Count);
                 }
                 return each;
             }
             var pages = (job.Pages ?? []).Where(p => p.File >= 0 && p.File < files.Count).Distinct().ToList();
-            if (pages.Count == 0) throw new ConvertException("Kaydedilecek sayfa kalmadı.");
+            if (pages.Count == 0) throw new ConvertException(L.T("Kaydedilecek sayfa kalmadı."));
             var max = job.Shrink ? (long)(megabytes * 1024 * 1024) : 0;
             var used = pages.Select(p => p.File).Distinct().ToList();
             if (job.Op == "each" && used.Count > 1)
@@ -89,7 +89,7 @@ sealed partial class Converter
     Task<Result> Make(IReadOnlyList<string> files, List<PageRef> pages, ToolJob job, string kind, string folder, long max, int stampFrom, Action<string> at)
     {
         var used = pages.Select(p => p.File).Distinct().ToList();
-        var name = NameOf(files[used[0]]) + (used.Count > 1 ? " (birleşik)" : " (düzenlendi)");
+        var name = NameOf(files[used[0]]) + (used.Count > 1 ? L.T(" (birleşik)") : L.T(" (düzenlendi)"));
         if (job.Op is "split" or "jpg") name = NameOf(files[used[0]]);
         return Work(folder, name, files[used[0]], async notes =>
         {
@@ -122,13 +122,13 @@ sealed partial class Converter
             {
                 var d = await Load(p.File);
                 var (ext, bytes) = await Task.Run(() => open.Single(p.File, d, p.Page, p.Turn, job.Strip, job.Op == "jpg"));
-                if (max > 0 && bytes.Length > max) (ext, bytes) = (".jpg", await Task.Run(() => Images.Shrink(bytes, max)) ?? throw new ConvertException("Resim bu boyuta indirilemedi."));
+                if (max > 0 && bytes.Length > max) (ext, bytes) = (".jpg", await Task.Run(() => Images.Shrink(bytes, max)) ?? throw new ConvertException(L.T("Resim bu boyuta indirilemedi.")));
                 made.Add((pages.Count == 1 ? "" : $" - {made.Count + 1:00}", ext, bytes));
                 Free(p);
             }
             return made;
             void Free(PageRef p) { if (pages.FindLast(q => q.File == p.File) == p) data[p.File] = null!; }
-        }, job.Op == "split" ? " (parçalar)" : " (sayfalar)");
+        }, job.Op == "split" ? L.T(" (parçalar)") : L.T(" (sayfalar)"));
 
         byte[] Marked(byte[] pdf, IReadOnlyList<PageRef> part)
         {
@@ -142,7 +142,7 @@ sealed partial class Converter
                 try
                 {
                     (pdf, var reached) = Pdf.Shrink(pdf, max);
-                    if (!reached) notes.Add($"İstenen boyuta inemedi, en fazla {Size(pdf.Length)} oldu.");
+                    if (!reached) notes.Add(L.F($"İstenen boyuta inemedi, en fazla {Size(pdf.Length)} oldu."));
                 }
                 catch (ConvertException e) { notes.Add(e.Message); }
             return job.Password is { Length: > 0 } password ? PdfTools.Protect(pdf, password) : pdf;
@@ -156,22 +156,22 @@ sealed partial class Converter
         foreach (var f in files)
         {
             at(f);
-            if (KindOf(f) == "doc" && !WordApp.Available) throw new ConvertException("Bu tür için bilgisayarda Microsoft Word kurulu olmalı.");
+            if (KindOf(f) == "doc" && !WordApp.Available) throw new ConvertException(L.T("Bu tür için bilgisayarda Microsoft Word kurulu olmalı."));
             var doc = await ReadDoc(KindOf(f)!, f, notes);
             if (all is null) all = doc;
             else { all.Body.Add(new PageBreak()); all.Body.AddRange(doc.Body); all.Notes.UnionWith(doc.Notes); }
             progress(++done);
         }
-        notes.Add("Üst ve alt bilgi ilk dosyadan gelir, düzeni kontrol et.");
+        notes.Add(L.T("Üst ve alt bilgi ilk dosyadan gelir, düzeni kontrol et."));
         notes.UnionWith(all!.Notes);
         var udf = KindOf(files[0]) == "udf";
-        if (udf) notes.Add("Göndermeden önce UYAP Editör'de kontrol et.");
+        if (udf) notes.Add(L.T("Göndermeden önce UYAP Editör'de kontrol et."));
         return [("", udf ? ".udf" : ".docx", await Task.Run(() => udf ? Udf.Write(all) : Docx.Write(all)))];
     }
 
     async Task<List<(string, string, byte[])>> DocImages(string file, HashSet<string> notes)
     {
-        if (KindOf(file) == "doc" && !WordApp.Available) throw new ConvertException("Bu tür için bilgisayarda Microsoft Word kurulu olmalı.");
+        if (KindOf(file) == "doc" && !WordApp.Available) throw new ConvertException(L.T("Bu tür için bilgisayarda Microsoft Word kurulu olmalı."));
         var data = KindOf(file) == "doc" ? await ByWord(file, WordApp.Docx, notes) : await ReadFile(file, notes);
         var found = await Task.Run(() =>
         {
@@ -185,10 +185,10 @@ sealed partial class Converter
                 using var zip = new ZipArchive(new MemoryStream(data));
                 return [.. zip.Entries.Where(e => e.FullName.StartsWith("word/media/", StringComparison.OrdinalIgnoreCase)).OrderBy(e => e.Name.Length).ThenBy(e => e.Name).Take(1000).Select(SafeXml.Read)];
             }
-            catch (InvalidDataException) { throw new ConvertException("Belge bozuk ya da şifreli, açılamadı."); }
+            catch (InvalidDataException) { throw new ConvertException(L.T("Belge bozuk ya da şifreli, açılamadı.")); }
         });
         var known = found.Select(b => (Ext: Images.Extension(b), Data: b)).Where(x => x.Ext is not null).ToList();
-        if (known.Count == 0) throw new ConvertException("Bu belgede çıkarılacak resim yok.");
-        return [.. known.Select((x, i) => (known.Count == 1 ? " (resim)" : $" - {i + 1:00}", x.Ext!, x.Data))];
+        if (known.Count == 0) throw new ConvertException(L.T("Bu belgede çıkarılacak resim yok."));
+        return [.. known.Select((x, i) => (known.Count == 1 ? L.T(" (resim)") : $" - {i + 1:00}", x.Ext!, x.Data))];
     }
 }

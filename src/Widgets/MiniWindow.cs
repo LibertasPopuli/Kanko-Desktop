@@ -50,7 +50,7 @@ sealed class MiniWindow : Overlay
         var cells = page.Cells;
         // Pano seçiliyse son üç kayıt ve ilk üç sabit altta satır olarak durur.
         List<ClipItem> clips = page.Clips && _settings.Clip ? [.. _clips.Recent.Take(3), .. _clips.Pinned.Take(3)] : [];
-        var note = !page.Clips || clips.Count > 0 ? null : _settings.Clip ? "Pano boş" : "Pano geçmişi kapalı";
+        var note = !page.Clips || clips.Count > 0 ? null : _settings.Clip ? L.T("Pano boş") : L.T("Pano geçmişi kapalı");
         var extra = Math.Max(clips.Count, note is null ? 0 : 1);
         var values = page.Empty || cells.Count == 0 && !page.Tools && extra == 0 ? 1 : cells.Count;
         var notice = Notice;
@@ -85,7 +85,7 @@ sealed class MiniWindow : Overlay
                 g.DrawLine(line, pad, from, size.Width - pad, from);
                 DrawNotice(g, notice, new RectangleF(pad, from + S(8), size.Width - 2 * pad, told - S(18)), 1);
             }
-            if (page.Empty) Write(g, "Bu sayfa boş", plain, Soft, pad, S(12));
+            if (page.Empty) Write(g, L.T("Bu sayfa boş"), plain, Soft, pad, S(12));
             for (var i = 0; i < cells.Count; i++)
             {
                 float y = S(9) + i * row, right = size.Width - pad;

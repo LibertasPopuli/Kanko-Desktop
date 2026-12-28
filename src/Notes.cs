@@ -6,7 +6,7 @@ namespace Kanko;
 /// <summary>Bir not. İlk dolu satırı başlığıdır.</summary>
 sealed record Note(string Id, string Text, long Time, bool Pinned)
 {
-    [System.Text.Json.Serialization.JsonIgnore] public string Title => Text.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) is { } t ? t.Length > 120 ? t[..120] : t : "Boş not";
+    [System.Text.Json.Serialization.JsonIgnore] public string Title => Text.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) is { } t ? t.Length > 120 ? t[..120] : t : L.T("Boş not");
     /// <summary>Başlıktan sonrası.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public string Body => Text.TrimStart() is var t && t.IndexOf('\n') is >= 0 and var i ? t[(i + 1)..].Trim('\n', '\r', ' ') : "";
 }

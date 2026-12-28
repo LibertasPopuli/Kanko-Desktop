@@ -24,23 +24,23 @@ static class Udf
         if (file is [0x50, 0x4B, ..])
         {
             using var zip = Open(file);
-            xml = SafeXml.Read(zip.GetEntry("content.xml") ?? throw new ConvertException("Bu dosya bir UYAP belgesi değil."));
+            xml = SafeXml.Read(zip.GetEntry("content.xml") ?? throw new ConvertException(L.T("Bu dosya bir UYAP belgesi değil.")));
             signed = zip.Entries.Any(e => e.Name.EndsWith(".sgn", StringComparison.OrdinalIgnoreCase));
         }
         else xml = file;
         XElement root;
         try { root = SafeXml.Parse(xml).Root!; }
-        catch (System.Xml.XmlException) { throw new ConvertException("UDF dosyası bozuk, açılamadı."); }
-        if (root.Name.LocalName != "template") throw new ConvertException("Bu dosya bir UYAP belgesi değil.");
+        catch (System.Xml.XmlException) { throw new ConvertException(L.T("UDF dosyası bozuk, açılamadı.")); }
+        if (root.Name.LocalName != "template") throw new ConvertException(L.T("Bu dosya bir UYAP belgesi değil."));
         var doc = new Reader(root).Read();
-        if (signed) doc.Notes.Add("E-imza kopyaya geçmez, imzalı asıl dosyayı sakla.");
+        if (signed) doc.Notes.Add(L.T("E-imza kopyaya geçmez, imzalı asıl dosyayı sakla."));
         return doc;
     }
 
     static ZipArchive Open(byte[] file)
     {
         try { return new ZipArchive(new MemoryStream(file)); }
-        catch (InvalidDataException) { throw new ConvertException("Dosya bozuk, açılamadı."); }
+        catch (InvalidDataException) { throw new ConvertException(L.T("Dosya bozuk, açılamadı.")); }
     }
 
     sealed class Reader(XElement root)
@@ -261,7 +261,7 @@ static class Udf
             foreach (var r in p.Runs)
                 if (r.Image is { } i)
                 {
-                    if (Images.ForDocument(i.Data) is not { } data) { doc.Notes.Add("Bir resim taşınamadı."); continue; }
+                    if (Images.ForDocument(i.Data) is not { } data) { doc.Notes.Add(L.T("Bir resim taşınamadı.")); continue; }
                     // Editör sayfaya sığmayan resmin paragrafını hiç çizmez.
                     var k = Math.Min(1, Math.Min(width / Math.Max(1, i.Width), (doc.Height - doc.Top - doc.Bottom - 40) / Math.Max(1, i.Height)));
                     Piece("\ufffc", new("") { Size = 10 }, "image", $" imageData=\"{Convert.ToBase64String(data)}\" width=\"{N(i.Width * k)}\" height=\"{N(i.Height * k)}\"");

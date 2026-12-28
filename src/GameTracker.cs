@@ -122,10 +122,10 @@ sealed class GameTracker(string? file, Action<GameReport?> changed)
 
     public static string Summary(GameReport r)
     {
-        var parts = new List<string> { r.Seconds >= 3600 ? $"{r.Seconds / 3600} sa {r.Seconds % 3600 / 60} dk" : $"{r.Seconds / 60} dk" };
-        if (r.GpuTemp is { } t) parts.Add($"ekran kartı en fazla {t.Max:0} °C");
-        if (r.GpuPower is { } p) parts.Add($"ortalama {p.Average:0} W");
-        if (r.Fps is { } f) parts.Add($"ortalama {f.Average:0} FPS");
+        var parts = new List<string> { r.Seconds >= 3600 ? L.F($"{r.Seconds / 3600} sa {r.Seconds % 3600 / 60} dk") : L.F($"{r.Seconds / 60} dk") };
+        if (r.GpuTemp is { } t) parts.Add(L.F($"ekran kartı en fazla {t.Max:0} °C"));
+        if (r.GpuPower is { } p) parts.Add(L.F($"ortalama {p.Average:0} W"));
+        if (r.Fps is { } f) parts.Add(L.F($"ortalama {f.Average:0} FPS"));
         return string.Join(", ", parts);
     }
 }

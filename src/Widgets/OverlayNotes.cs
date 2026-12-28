@@ -43,12 +43,12 @@ abstract partial class Overlay
                 using var face = Face(body, f);
                 g.DrawString(body, face, soft, new RectangleF(r.X, r.Y + top + S(6), r.Width, LinesHeight(g, body, f, r.Width, NoteLines) + S(1)), Lines);
             }
-            Button("note-back", "‹ Geri", () => _note = null);
-            Button("note-edit", "Düzenle", () => OpenNote?.Invoke(n.Id));
-            Button("note-copy", Environment.TickCount64 < _copied ? "Kopyalandı" : "Kopyala", () => { if (Log.Try("Not kopyalama", false, () => { Clipboard.SetDataObject(new DataObject(DataFormats.UnicodeText, n.Text), true, 5, 60); return true; })) _copied = Environment.TickCount64 + 1500; });
+            Button("note-back", L.T("‹ Geri"), () => _note = null);
+            Button("note-edit", L.T("Düzenle"), () => OpenNote?.Invoke(n.Id));
+            Button("note-copy", Environment.TickCount64 < _copied ? L.T("Kopyalandı") : L.T("Kopyala"), () => { if (Log.Try("Not kopyalama", false, () => { Clipboard.SetDataObject(new DataObject(DataFormats.UnicodeText, n.Text), true, 5, 60); return true; })) _copied = Environment.TickCount64 + 1500; });
             return;
         }
-        if (desk.Items.Count == 0) Write(g, "Henüz not yok", f, Fade(Soft, alpha), r.X, r.Y + (S(30) - f.Height) / 2, r.Width);
+        if (desk.Items.Count == 0) Write(g, L.T("Henüz not yok"), f, Fade(Soft, alpha), r.X, r.Y + (S(30) - f.Height) / 2, r.Width);
         var y = r.Y;
         foreach (var item in desk.Items.Take(NoteRows))
         {
@@ -61,7 +61,7 @@ abstract partial class Overlay
             Hits.Add((row, id, () => _note = item.Id));
             y += S(30);
         }
-        Button("note-new", "Yeni not", () => OpenNote?.Invoke(null));
-        if (desk.Items.Count > NoteRows) Button("note-all", $"Hepsi ({desk.Items.Count})", () => OpenNote?.Invoke(""));
+        Button("note-new", L.T("Yeni not"), () => OpenNote?.Invoke(null));
+        if (desk.Items.Count > NoteRows) Button("note-all", L.F($"Hepsi ({desk.Items.Count})"), () => OpenNote?.Invoke(""));
     }
 }

@@ -74,11 +74,11 @@ sealed class TimeDesk
     /// <summary>Kaydeder; id boşsa yenisini ekler. Olmadıysa nedenini döndürür.</summary>
     public string? Save(string? id, string? text, DateTime local, string repeat)
     {
-        if (Clean(text) is not { Length: > 0 } name) return "Neyi hatırlatayım?";
-        if (repeat is not ("none" or "day" or "weekday" or "week" or "month")) return "Tekrar seçimi anlaşılamadı.";
+        if (Clean(text) is not { Length: > 0 } name) return L.T("Neyi hatırlatayım?");
+        if (repeat is not ("none" or "day" or "weekday" or "week" or "month")) return L.T("Tekrar seçimi anlaşılamadı.");
         var at = Ms(local);
-        if (at <= _now()) { if (repeat == "none") return "Bu saat geçmiş, ileri bir zaman seç."; at = After(at, repeat, local.Day, _now()); }
-        if (Reminders.All(r => r.Id != id) && Reminders.Count >= MaxReminders) return $"En çok {MaxReminders} hatırlatıcı kurulabilir.";
+        if (at <= _now()) { if (repeat == "none") return L.T("Bu saat geçmiş, ileri bir zaman seç."); at = After(at, repeat, local.Day, _now()); }
+        if (Reminders.All(r => r.Id != id) && Reminders.Count >= MaxReminders) return L.F($"En çok {MaxReminders} hatırlatıcı kurulabilir.");
         Put([.. Reminders.Where(r => r.Id != id), new(id is { Length: > 0 } ? id : NewId(), name, at, repeat, local.Day)]);
         Changed();
         return null;
@@ -140,7 +140,7 @@ sealed class TimeDesk
     public static string Span(long ms)
     {
         var t = TimeSpan.FromMilliseconds(ms);
-        return string.Join(' ', new[] { (int)t.TotalHours is > 0 and var h ? $"{h} saat" : "", t.Minutes > 0 ? $"{t.Minutes} dakika" : "", t.Seconds > 0 ? $"{t.Seconds} saniye" : "" }.Where(p => p.Length > 0));
+        return string.Join(' ', new[] { (int)t.TotalHours is > 0 and var h ? L.F($"{h} saat") : "", t.Minutes > 0 ? L.F($"{t.Minutes} dakika") : "", t.Seconds > 0 ? L.F($"{t.Seconds} saniye") : "" }.Where(p => p.Length > 0));
     }
     /// <summary>Kalan süre, "4:59" ya da "1:04:59".</summary>
     public static string Clock(long ms)
@@ -148,13 +148,12 @@ sealed class TimeDesk
         var s = (ms + 999) / 1000;
         return s >= 3600 ? $"{s / 3600}:{s / 60 % 60:00}:{s % 60:00}" : $"{s / 60}:{s % 60:00}";
     }
-    static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
     /// <summary>"14.30", "Yarın 14.30", "14 Oca 09.00".</summary>
     public static string When(long at)
     {
         var d = DateTimeOffset.FromUnixTimeMilliseconds(at).LocalDateTime;
         var days = (d.Date - DateTime.Today).Days;
-        return (days == 0 ? "" : days == 1 ? "Yarın " : days == -1 ? "Dün " : d.ToString(Math.Abs(days) > 300 ? "d MMM yyyy " : "d MMM ", Tr)) + d.ToString("HH.mm", Tr);
+        return (days == 0 ? "" : days == 1 ? L.T("Yarın ") : days == -1 ? L.T("Dün ") : d.ToString(Math.Abs(days) > 300 ? "d MMM yyyy " : "d MMM ", L.Culture)) + d.ToString(L.T("HH.mm"), L.Culture);
     }
 
     public object State => new { type = "timers", Timers, Reminders, Waiting };

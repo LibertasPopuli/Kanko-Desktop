@@ -53,7 +53,7 @@ sealed class TransferServer : IDisposable
 {
     public const int CodeMs = 30_000;
     const int GraceMs = 10_000, IdleMs = 10 * 60_000, SeenMs = 9_000, MaxHead = 16 * 1024;
-    static readonly string[] Assets = ["phone.css", "phone.js", "ui.js", "sky.js", "fonts/outfit-latin-wght-normal.woff2", "fonts/outfit-latin-ext-wght-normal.woff2"];
+    static readonly string[] Assets = ["phone.css", "phone.js", "en.js", "lang.js", "ui.js", "sky.js", "fonts/outfit-latin-wght-normal.woff2", "fonts/outfit-latin-ext-wght-normal.woff2"];
     static readonly Dictionary<string, string> Pictures = new(StringComparer.OrdinalIgnoreCase) { [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".png"] = "image/png", [".gif"] = "image/gif", [".webp"] = "image/webp", [".heic"] = "image/heic" };
 
     readonly LocalNet _net;
@@ -272,7 +272,7 @@ sealed class TransferServer : IDisposable
         lock (_gate) path = _files.Find(f => _ids[f] == id);
         FileStream file;
         try { file = path is null ? throw new FileNotFoundException() : new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, true); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { await Send(stream, 404, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(Page("Dosya bulunamadı", "Bilgisayarda taşınmış, silinmiş ya da listeden çıkarılmış olabilir."))); return; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { await Send(stream, 404, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(Page(L.T("Dosya bulunamadı"), L.T("Bilgisayarda taşınmış, silinmiş ya da listeden çıkarılmış olabilir.")))); return; }
         await using var _ = file;
         long size = file.Length, from = 0, to = size - 1;
         var partial = q.Head.TryGetValue("Range", out var range) && ParseRange(range, size, out from, out to);
@@ -294,7 +294,7 @@ sealed class TransferServer : IDisposable
             for (var left = to - from + 1; left > 0;)
             {
                 var n = await file.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), _stop.Token);
-                if (n == 0) throw new IOException("Dosya aktarılırken kısaldı.");
+                if (n == 0) throw new IOException(L.T("Dosya aktarılırken kısaldı."));
                 await Timed(t => stream.WriteAsync(buffer.AsMemory(0, n), t));
                 left -= n;
                 Step(job, n);
@@ -353,7 +353,7 @@ sealed class TransferServer : IDisposable
                 {
                     var n = 0;
                     await Timed(async t => n = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), t));
-                    if (n == 0) throw new IOException("Bağlantı koptu.");
+                    if (n == 0) throw new IOException(L.T("Bağlantı koptu."));
                     await file.WriteAsync(buffer.AsMemory(0, n), _stop.Token);
                     left -= n;
                     Step(job, n);
@@ -386,7 +386,7 @@ sealed class TransferServer : IDisposable
         if (ext.Length > 16) ext = "";
         var stem = clean[..^ext.Length].TrimEnd('.', ' ');
         if (stem.Length > 120) stem = stem[..120].TrimEnd('.', ' ');
-        if (stem.Length == 0) stem = "Dosya";
+        if (stem.Length == 0) stem = L.T("Dosya");
         var device = stem.Split('.')[0].Trim().ToUpperInvariant();
         if (device is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$" || device.Length == 4 && device[..3] is "COM" or "LPT" && (char.IsDigit(device[3]) || device[3] is '¹' or '²' or '³')) stem = "_" + stem;
         return stem + ext;
@@ -424,10 +424,10 @@ sealed class TransferServer : IDisposable
         await Timed(t => stream.WriteAsync(body, t));
     }
     async Task SendAsset(NetworkStream stream, string file) =>
-        await Send(stream, 200, Path.GetExtension(file) switch { ".html" => "text/html; charset=utf-8", ".css" => "text/css; charset=utf-8", ".js" => "text/javascript; charset=utf-8", _ => "font/woff2" }, await File.ReadAllBytesAsync(Path.Combine(_web, file), _stop.Token));
+        await Send(stream, 200, Path.GetExtension(file) switch { ".html" => "text/html; charset=utf-8", ".css" => "text/css; charset=utf-8", ".js" => "text/javascript; charset=utf-8", _ => "font/woff2" }, file == "phone.html" && L.En ? Encoding.UTF8.GetBytes((await File.ReadAllTextAsync(Path.Combine(_web, file), _stop.Token)).Replace("<html lang=\"tr\">", "<html lang=\"en\">")) : await File.ReadAllBytesAsync(Path.Combine(_web, file), _stop.Token));
 
-    static string Page(string title, string line) => $"<!DOCTYPE html><html lang=tr><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Kanko Desktop</title><body style='margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;padding:24px;box-sizing:border-box;background:linear-gradient(#2a3b74,#8d6fa3 60%,#f0a48c);color:#fff;font:17px/1.5 system-ui'><h1 style='margin:0 0 8px;font-size:24px;font-weight:600'>{title}</h1><p style='margin:0'>{line}</p>";
-    static readonly string Expired = Page("Bu kodun süresi doldu", "Bilgisayardaki QR kodu yeniden okut.");
+    static string Page(string title, string line) => $"<!DOCTYPE html><html lang={L.Lang}><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Kanko Desktop</title><body style='margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;padding:24px;box-sizing:border-box;background:linear-gradient(#2a3b74,#8d6fa3 60%,#f0a48c);color:#fff;font:17px/1.5 system-ui'><h1 style='margin:0 0 8px;font-size:24px;font-weight:600'>{title}</h1><p style='margin:0'>{line}</p>";
+    static string Expired => Page(L.T("Bu kodun süresi doldu"), L.T("Bilgisayardaki QR kodu yeniden okut."));
 
     public void Dispose()
     {

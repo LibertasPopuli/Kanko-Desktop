@@ -21,6 +21,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Çevirisi eksik metin var mı
+        run: python tools/dil.py
       - name: Derle
         run: dotnet publish src -c Release --self-contained -o publish
       - name: Okuyucuları gerçek Windows'ta dene
@@ -88,6 +90,10 @@ jobs:
           $koyu
           foreach ($f in 'ada-koyu','mini-koyu') { if (Test-Path test/$f.png) { Show-Image $f } }
           if ($koyu -notmatch 'KOYU: TAMAM') { throw 'Koyu görünüm doğru çalışmıyor' }
+          $dil = Get-Content test/window.png.dil.txt -Raw -Encoding utf8
+          $dil
+          foreach ($f in 'ada-en','mini-en','ayarlar-en') { if (Test-Path test/$f.png) { Show-Image $f } }
+          if ($dil -notmatch 'DIL: TAMAM') { throw 'Dil değişimi doğru çalışmıyor' }
           $medya = Get-Content test/window.png.medya.txt -Raw -Encoding utf8
           $medya
           foreach ($f in 'ada-medya-bos','ada-medya','mini-medya','mini-sayfa') { if (Test-Path test/$f.png) { Show-Image $f } }

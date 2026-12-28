@@ -25,7 +25,7 @@ static class Images
         return null;
     }
 
-    static ConvertException Broken => new("Resim açılamadı, dosya bozuk ya da desteklenmiyor.");
+    static ConvertException Broken => new(L.T("Resim açılamadı, dosya bozuk ya da desteklenmiyor."));
 
     /// <summary>Bütün sayfalar (çok sayfalı TIFF); hareketli resimlerin ilk karesi. Fotoğrafın yönü düzeltilir.</summary>
     public static MagickImageCollection Open(byte[] data)
@@ -99,7 +99,7 @@ static class Images
     public static byte[]? Shrink(byte[] data, long max)
     {
         using var all = Open(data);
-        if (all.Count > 1) throw new ConvertException("Bu resim çok sayfalı. Önce PDF yap, sonra PDF'i küçült.");
+        if (all.Count > 1) throw new ConvertException(L.T("Bu resim çok sayfalı. Önce PDF yap, sonra PDF'i küçült."));
         using var i = (MagickImage)all[0].Clone();
         i.Strip();
         for (var round = 0; round < 10; round++)
@@ -139,7 +139,7 @@ sealed class ImageFrames : IDisposable
     IMagickImage<byte> Get(int file, byte[] data, int page, int turn, bool strip)
     {
         if (_file != file) { _open?.Dispose(); _open = null; _open = Images.Open(data); _file = file; }
-        if (page < 0 || page >= _open!.Count) throw new ConvertException("Dosya bu arada değişmiş, yeniden ekle.");
+        if (page < 0 || page >= _open!.Count) throw new ConvertException(L.T("Dosya bu arada değişmiş, yeniden ekle."));
         var i = _open[page].Clone();
         if (turn % 360 != 0) { i.Rotate(turn); i.ResetPage(); }
         if (strip)

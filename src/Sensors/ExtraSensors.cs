@@ -103,7 +103,7 @@ sealed class ExtraSensors(Action<ExtraState> report, string dataFolder)
 
     async Task Listen(NamedPipeServerStream pipe, string name, bool hardware, bool fps)
     {
-        string state = "error", message = "Sensörlerle bağlantı koptu. Tekrar deneyebilirsin.";
+        string state = "error", message = L.T("Sensörlerle bağlantı koptu. Tekrar deneyebilirsin.");
         try
         {
             var process = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["--sensors", name, (hardware ? "hw" : "") + (fps ? "fps" : "")]) { UseShellExecute = true, Verb = "runas" });
@@ -115,7 +115,7 @@ sealed class ExtraSensors(Action<ExtraState> report, string dataFolder)
             while (await reader.ReadLineAsync() is { } line)
             {
                 var m = JsonSerializer.Deserialize<ExtraMessage>(line, Program.Json)!;
-                if (m.State == "error") { message = m.Message ?? message; break; }
+                if (m.State == "error") { message = m.Message is { } said ? L.Relay(said) : message; break; }
                 if (m.Hardware is not null && Active(pipe)) _current = m.Hardware;
                 if (m.Fps is not null && Active(pipe)) _fps = m.Fps;
                 if (m.State != last && Active(pipe)) ReportRunning(hardware, fps, last = m.State);
@@ -124,7 +124,7 @@ sealed class ExtraSensors(Action<ExtraState> report, string dataFolder)
         catch (Win32Exception e) when (e.NativeErrorCode == 1223)
         {
             state = "declined";
-            message = "Yönetici izni verilmediği için bu sensörler okunmuyor.";
+            message = L.T("Yönetici izni verilmediği için bu sensörler okunmuyor.");
         }
         catch (Exception e) { Log.Error("Ek sensörler", e); }
 
@@ -170,7 +170,7 @@ static class ExtraSensorsHelper
         catch (IOException) when (!pipe.IsConnected) { } // ana uygulama kapandı
         catch (Exception e)
         {
-            try { Send(new("error", Message: e is DriverException ? e.Message : $"Sensörler okunamadı: {e.Message}")); }
+            try { Send(new("error", Message: e is DriverException ? e.Message : L.F($"Sensörler okunamadı: {e.Message}"))); }
             catch (Exception) { }
             return 1;
         }
@@ -226,9 +226,9 @@ static class ExtraSensorsHelper
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
             setup = http.GetByteArrayAsync(DriverUrl).GetAwaiter().GetResult();
         }
-        catch (Exception) { throw new DriverException("Sürücü indirilemedi. İnternet bağlantını kontrol edip tekrar dene."); }
+        catch (Exception) { throw new DriverException(L.T("Sürücü indirilemedi. İnternet bağlantını kontrol edip tekrar dene.")); }
         if (Convert.ToHexString(SHA256.HashData(setup)) != DriverSha256)
-            throw new DriverException("İndirilen sürücü beklenen dosya değil, bu yüzden çalıştırılmadı.");
+            throw new DriverException(L.T("İndirilen sürücü beklenen dosya değil, bu yüzden çalıştırılmadı."));
 
         var file = Path.Combine(Path.GetTempPath(), $"PawnIO_setup_{Guid.NewGuid():N}.exe");
         File.WriteAllBytes(file, setup);
@@ -236,9 +236,9 @@ static class ExtraSensorsHelper
         {
             // Dosya açık tutulur ve yeniden doğrulanır; böylece doğrulama ile çalıştırma arasında değiştirilemez.
             using var hold = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (Convert.ToHexString(SHA256.HashData(hold)) != DriverSha256) throw new DriverException("Sürücü dosyası doğrulanamadı.");
+            if (Convert.ToHexString(SHA256.HashData(hold)) != DriverSha256) throw new DriverException(L.T("Sürücü dosyası doğrulanamadı."));
             using var p = Process.Start(new ProcessStartInfo(file, ["-install", "-silent"]) { UseShellExecute = false })!;
-            if (!p.WaitForExit(120000) || !DriverInstalled()) throw new DriverException("Sürücü kurulamadı. Bilgisayarı yeniden başlatıp tekrar dene.");
+            if (!p.WaitForExit(120000) || !DriverInstalled()) throw new DriverException(L.T("Sürücü kurulamadı. Bilgisayarı yeniden başlatıp tekrar dene."));
         }
         finally { try { File.Delete(file); } catch (Exception) { } }
     }

@@ -31,8 +31,8 @@ abstract partial class Overlay : Form
         StartPosition = FormStartPosition.Manual;
         Text = "Kanko " + name;
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Ana pencereyi aç", null, (_, _) => openMain());
-        menu.Items.Add(name + " kapat", null, (_, _) => close());
+        menu.Items.Add(L.T("Ana pencereyi aç"), null, (_, _) => openMain());
+        menu.Items.Add(L.T(name + " kapat"), null, (_, _) => close());
         ContextMenuStrip = menu;
         OpenMain = openMain;
         DoubleClick += (_, _) => { if (HitAt() is null) openMain(); };
@@ -199,8 +199,8 @@ abstract partial class Overlay : Form
         if (media.Now is not { } now)
         {
             void Center(string text, Font font, Color c, float y) => Write(g, text, font, Fade(c, alpha), Math.Max(r.X, r.X + (r.Width - Measure(g, text, font)) / 2), y, r.Width);
-            Center("Şu an bir şey çalmıyor", f, Ink, r.Y + S(20));
-            Center("Spotify, YouTube ya da video açınca gelir", small, Soft, r.Y + S(43));
+            Center(L.T("Şu an bir şey çalmıyor"), f, Ink, r.Y + S(20));
+            Center(L.T("Spotify, YouTube ya da video açınca gelir"), small, Soft, r.Y + S(43));
             return;
         }
         float art = S(54), tx = r.X + art + S(13), tw = r.Right - tx;
@@ -278,7 +278,7 @@ abstract partial class Overlay : Form
             if (now.Volume > .5f) g.DrawArc(pen, px - S(3.5f), py - S(7), S(12), S(14), -50, 100);
         });
         if (known) Slider(g, new RectangleF(r.Right - track, cy - S(2.5f), track, S(5)), "media-volume", now.Muted ? 0 : now.Volume!.Value, alpha, media.SetVolume, true);
-        else Write(g, "Ses bulunamadı", small, Fade(White(150), alpha), r.Right - track, cy - small.Height / 2f, track);
+        else Write(g, L.T("Ses bulunamadı"), small, Fade(White(150), alpha), r.Right - track, cy - small.Height / 2f, track);
     }
 
     /// <summary>Tek satırlık pano kaydı. Tıklanınca panoya kopyalar.</summary>
@@ -294,7 +294,7 @@ abstract partial class Overlay : Form
             g.FillPath(fill, shape);
         }
         float x = r.X + S(8), end = r.Right - S(8);
-        if (clips.JustCopied(c.Id)) { Write(g, "Kopyalandı, yapıştırabilirsin", f, Color.FromArgb(A(255), Accent), x, r.Y + (r.Height - f.Height) / 2, end - x); return; }
+        if (clips.JustCopied(c.Id)) { Write(g, L.T("Kopyalandı, yapıştırabilirsin"), f, Color.FromArgb(A(255), Accent), x, r.Y + (r.Height - f.Height) / 2, end - x); return; }
         if (c.Kind == "image" && clips.Thumbnail(c) is { } picture)
         {
             var side = r.Height - S(6);
@@ -399,13 +399,13 @@ abstract partial class Overlay : Form
         if (_send is not { } send) return;
         _sendArea = r;
         void Center(string text, Font font, Color c, float y) => Write(g, text, font, Fade(c, alpha), Math.Max(r.X + S(8), r.X + (r.Width - Measure(g, text, font)) / 2), y, r.Width - S(16));
-        if (_drop == "send") { Dashed(g, r, true, true, alpha); Center("Bırak, telefona gönderelim", f, Ink, r.Y + (r.Height - f.Height) / 2); return; }
+        if (_drop == "send") { Dashed(g, r, true, true, alpha); Center(L.T("Bırak, telefona gönderelim"), f, Ink, r.Y + (r.Height - f.Height) / 2); return; }
         if (!send.On)
         {
             Dashed(g, r, false, false, alpha);
-            if (send.Waiting) { Center("Yönetici izni bekleniyor…", f, Ink, r.Y + (r.Height - f.Height) / 2); return; }
-            Center(send.Notice ?? "Telefonunla dosya alıp gönder", send.Notice is null ? f : small, Ink, r.Y + S(18));
-            const string show = "QR göster", pick = "Dosya seç";
+            if (send.Waiting) { Center(L.T("Yönetici izni bekleniyor…"), f, Ink, r.Y + (r.Height - f.Height) / 2); return; }
+            Center(send.Notice ?? L.T("Telefonunla dosya alıp gönder"), send.Notice is null ? f : small, Ink, r.Y + S(18));
+            string show = L.T("QR göster"), pick = L.T("Dosya seç");
             var at = r.X + (r.Width - PillWidth(g, f, show) - PillWidth(g, f, pick) - S(6)) / 2;
             at = Pill(g, f, "send-on", show, at, r.Y + S(50), alpha, () => _ = send.Start(), true);
             Pill(g, f, "send-pick", pick, at, r.Y + S(50), alpha, () => _pickSend?.Invoke());
@@ -431,18 +431,18 @@ abstract partial class Overlay : Form
         float tx = stacked ? r.X : plate.Right + S(16), ty = stacked ? plate.Bottom + S(16) : r.Y + S(6), tw = r.Right - tx, by = r.Bottom - S(stacked ? 27 : 35);
         var job = send.Jobs.FirstOrDefault();
         var last = send.Results.FirstOrDefault();
-        Write(g, job is not null ? job.Incoming ? "Telefondan geliyor" : "Telefona gidiyor" : "Telefonun kamerasıyla okut", f, Fade(Ink, alpha), tx, ty, tw);
+        Write(g, job is not null ? job.Incoming ? L.T("Telefondan geliyor") : L.T("Telefona gidiyor") : L.T("Telefonun kamerasıyla okut"), f, Fade(Ink, alpha), tx, ty, tw);
         ty += S(22);
         if (job is not null)
         {
             var part = job.Done / (double)Math.Max(1, job.Size);
-            Write(g, $"%{Math.Min(100, part * 100):0} {job.Name}", small, Fade(Soft, alpha), tx, ty, tw);
+            Write(g, L.F($"%{Math.Min(100, part * 100):0} {job.Name}"), small, Fade(Soft, alpha), tx, ty, tw);
             if (!stacked) Progress(g, tx, ty + S(24), tw, part, alpha);
         }
-        else Write(g, send.Notice ?? (last is not null ? $"Geldi: {Path.GetFileName(last.Path)}" : send.Files.Count > 0 ? $"{send.Files.Count} dosya telefona hazır" : send.Phones > 0 ? "Telefon bağlı" : "Telefon aynı ağda olmalı"), small, Fade(last is not null && send.Notice is null ? Accent : Soft, alpha), tx, ty, tw);
-        var next = Pill(g, f, "send-pick", "Dosya ekle", tx, by, alpha, () => _pickSend?.Invoke());
-        if (last is not null) next = Pill(g, f, "send-open", "Aç", next, by, alpha, () => send.Open(last.Id));
-        Pill(g, f, "send-off", "Bitir", next, by, alpha, send.Stop);
+        else Write(g, send.Notice ?? (last is not null ? L.F($"Geldi: {Path.GetFileName(last.Path)}") : send.Files.Count > 0 ? L.F($"{send.Files.Count} dosya telefona hazır") : send.Phones > 0 ? L.T("Telefon bağlı") : L.T("Telefon aynı ağda olmalı")), small, Fade(last is not null && send.Notice is null ? Accent : Soft, alpha), tx, ty, tw);
+        var next = Pill(g, f, "send-pick", L.T("Dosya ekle"), tx, by, alpha, () => _pickSend?.Invoke());
+        if (last is not null) next = Pill(g, f, "send-open", L.T("Aç"), next, by, alpha, () => send.Open(last.Id));
+        Pill(g, f, "send-off", L.T("Bitir"), next, by, alpha, send.Stop);
     }
 
     // ---- Dosya dönüştürme alanı ----
@@ -467,7 +467,7 @@ abstract partial class Overlay : Form
         if (desk.Files.Count == 0 || desk.Tools is null) _tools = false;
         if (desk.Busy)
         {
-            Write(g, desk.Total > 1 ? $"Dönüştürülüyor, {Math.Min(desk.Done + 1, desk.Total)} / {desk.Total}" : "Dönüştürülüyor…", f, C(Ink), r.X, r.Y + S(24), r.Width);
+            Write(g, desk.Total > 1 ? L.F($"Dönüştürülüyor, {Math.Min(desk.Done + 1, desk.Total)} / {desk.Total}") : L.T("Dönüştürülüyor…"), f, C(Ink), r.X, r.Y + S(24), r.Width);
             Progress(g, r.X, r.Y + S(52), r.Width, desk.Done / (double)Math.Max(1, desk.Total), alpha);
             return;
         }
@@ -476,8 +476,8 @@ abstract partial class Overlay : Form
         {
             Dashed(g, r, dropping || Hover == "conv-pick", dropping, alpha);
             void Center(string text, Font font, Color c, float y) => Write(g, text, font, C(c), Math.Max(r.X + S(8), r.X + (r.Width - Measure(g, text, font)) / 2), y, r.Width - S(16));
-            Center(dropping ? "Bırak, dönüştürelim" : "Dosyayı buraya bırak ya da tıkla", f, Ink, r.Y + S(26));
-            Center(desk.Notice ?? "PDF, Word, UDF, resim, metin", small, Soft, r.Y + S(50));
+            Center(dropping ? L.T("Bırak, dönüştürelim") : L.T("Dosyayı buraya bırak ya da tıkla"), f, Ink, r.Y + S(26));
+            Center(desk.Notice ?? L.T("PDF, Word, UDF, resim, metin"), small, Soft, r.Y + S(50));
             if (!dropping) Hits.Add((r, "conv-pick", () => _pickConvert?.Invoke()));
             return;
         }
@@ -486,17 +486,17 @@ abstract partial class Overlay : Form
             var (id, result) = desk.Results[0];
             var many = last.Ok + last.Failed > 1;
             var bad = desk.Results.Take(last.Ok + last.Failed).FirstOrDefault(x => x.Result.Error is not null).Result;
-            var text = !many ? result.Error ?? Path.GetFileName(result.Output)! : last.Failed == 0 ? $"{last.Ok} dosya hazır" : $"{last.Ok} dosya hazır, {last.Failed} dosya olmadı";
+            var text = !many ? result.Error ?? Path.GetFileName(result.Output)! : last.Failed == 0 ? L.F($"{last.Ok} dosya hazır") : L.F($"{last.Ok} dosya hazır, {last.Failed} dosya olmadı");
             Write(g, text, f, C(last.Failed > 0 ? Warm : Accent), r.X, r.Y + S(3), r.Width - S(28));
-            Write(g, desk.Notice ?? (many ? bad is null ? null : $"{Path.GetFileName(bad.Source)}: {bad.Error}" : result.Note) ?? (last.Ok > 0 ? "Dönüştürülenler klasörüne kaydedildi." : ""), small, C(Soft), r.X, r.Y + S(27), r.Width);
+            Write(g, desk.Notice ?? (many ? bad is null ? null : $"{Path.GetFileName(bad.Source)}: {bad.Error}" : result.Note) ?? (last.Ok > 0 ? L.T("Dönüştürülenler klasörüne kaydedildi.") : ""), small, C(Soft), r.X, r.Y + S(27), r.Width);
             Close("conv-clear", desk.Clear);
             var x = r.X;
-            if (last.Ok == 1 && !many) x = Button("conv-open", "Aç", x, r.Y + S(60), () => desk.Open(id), true);
-            if (last.Ok > 0) x = Button("conv-folder", many ? "Klasörü aç" : "Klasörde göster", x, r.Y + S(60), () => { if (many) desk.OpenFolder(); else desk.Show(id); }, many);
-            Button("conv-new", "Yeni dosya", x, r.Y + S(60), () => { desk.Clear(); _pickConvert?.Invoke(); });
+            if (last.Ok == 1 && !many) x = Button("conv-open", L.T("Aç"), x, r.Y + S(60), () => desk.Open(id), true);
+            if (last.Ok > 0) x = Button("conv-folder", many ? L.T("Klasörü aç") : L.T("Klasörde göster"), x, r.Y + S(60), () => { if (many) desk.OpenFolder(); else desk.Show(id); }, many);
+            Button("conv-new", L.T("Yeni dosya"), x, r.Y + S(60), () => { desk.Clear(); _pickConvert?.Invoke(); });
             return;
         }
-        Write(g, desk.Files.Count == 1 ? Path.GetFileName(desk.Files[0]) : $"{desk.Files.Count} dosya", f, C(Ink), r.X, r.Y + S(3), r.Width - S(28));
+        Write(g, desk.Files.Count == 1 ? Path.GetFileName(desk.Files[0]) : L.F($"{desk.Files.Count} dosya"), f, C(Ink), r.X, r.Y + S(3), r.Width - S(28));
         Close("conv-clear", desk.Clear);
         float at = r.X, top = r.Y + S(33);
         void Choice(string id, string label, Action act)
@@ -506,9 +506,9 @@ abstract partial class Overlay : Form
         }
         if (_tools)
         {
-            Choice("conv-back", "‹ Geri", () => { _tools = false; Redraw(); });
-            foreach (var t in desk.Tools!.Quick) Choice("conv:" + t.Id, t.Id == "shrink" ? $"{Converter.Limit(desk.Megabytes)} altına küçült" : t.Name, () => { _tools = false; _ = desk.Run(t.Id); });
-            if (desk.Tools.Kind != "mixed") Choice("conv-more", desk.Tools.Kind == "doc" ? "Hepsi" : "Sayfaları düzenle", () => { _tools = false; Redraw(); OpenTools?.Invoke(); });
+            Choice("conv-back", L.T("‹ Geri"), () => { _tools = false; Redraw(); });
+            foreach (var t in desk.Tools!.Quick) Choice("conv:" + t.Id, t.Id == "shrink" ? L.F($"{Converter.Limit(desk.Megabytes)} altına küçült") : t.Name, () => { _tools = false; _ = desk.Run(t.Id); });
+            if (desk.Tools.Kind != "mixed") Choice("conv-more", desk.Tools.Kind == "doc" ? L.T("Hepsi") : L.T("Sayfaları düzenle"), () => { _tools = false; Redraw(); OpenTools?.Invoke(); });
             return;
         }
         foreach (var t in desk.Targets) Choice("conv:" + t.Id, t.Name, () => _ = desk.Run(t.Id));

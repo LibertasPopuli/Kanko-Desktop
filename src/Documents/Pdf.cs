@@ -11,7 +11,8 @@ namespace Kanko.Documents;
 
 static class Pdf
 {
-    public const string Locked = "PDF şifreli. “PDF işlemleri”nde şifresini yazınca açılır.", Broken = "PDF bozuk, açılamadı.";
+    public static string Locked => L.T("PDF şifreli. “PDF işlemleri”nde şifresini yazınca açılır.");
+    public static string Broken => L.T("PDF bozuk, açılamadı.");
 
     public static PdfDocument Open(byte[] file, PdfDocumentOpenMode mode)
     {
@@ -71,7 +72,7 @@ static class Pdf
             if (best.Length <= max) return (best, true);
             if (changed == 0) break;
         }
-        if (best!.Length >= file.Length * 0.97) throw new ConvertException("Bu PDF daha fazla küçültülemiyor.");
+        if (best!.Length >= file.Length * 0.97) throw new ConvertException(L.T("Bu PDF daha fazla küçültülemiyor."));
         return (best, false);
     }
 
@@ -131,7 +132,7 @@ static class Pdf
             var empty = 0;
             var pages = pdf.GetPages().Select(p => (p.Width, p.Height, Lines: Lines(p))).ToList();
             var full = pages.Where(p => p.Lines.Count > 0).ToList();
-            if (full.Count == 0) throw new ConvertException("Bu PDF taranmış görünüyor, içinde seçilebilir yazı yok.");
+            if (full.Count == 0) throw new ConvertException(L.T("Bu PDF taranmış görünüyor, içinde seçilebilir yazı yok."));
             doc.Landscape = full[0].Width > full[0].Height;
             doc.Left = Math.Clamp(full.Min(p => p.Lines.Min(l => l.Left)), 20, 120);
             doc.Right = Math.Clamp(full.Min(p => p.Width - p.Lines.Max(l => l.Right)), 20, 120);
@@ -144,8 +145,8 @@ static class Pdf
                 if (doc.Body.Count > 0) doc.Body.Add(new PageBreak());
                 Paragraphs(doc, p.Lines, left, right);
             }
-            doc.Notes.Add("PDF'te paragraf bilgisi olmadığı için düzeni kontrol et.");
-            if (empty > 0) doc.Notes.Add($"{empty} sayfa taranmış, yazısı alınamadı.");
+            doc.Notes.Add(L.T("PDF'te paragraf bilgisi olmadığı için düzeni kontrol et."));
+            if (empty > 0) doc.Notes.Add(L.F($"{empty} sayfa taranmış, yazısı alınamadı."));
             return doc;
         }
     }

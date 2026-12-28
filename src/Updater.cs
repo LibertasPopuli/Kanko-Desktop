@@ -17,7 +17,7 @@ sealed class Updater(Action<UpdateState> report, Action beforeRestart)
     {
         if (!_manager.IsInstalled)
         {
-            report(new("update", "dev", Message: "Güncellemeler yalnızca kurulum dosyasıyla kurulan sürümde çalışır."));
+            report(new("update", "dev", Message: L.T("Güncellemeler yalnızca kurulum dosyasıyla kurulan sürümde çalışır.")));
             return;
         }
         if (!await _busy.WaitAsync(0)) return;
@@ -32,7 +32,7 @@ sealed class Updater(Action<UpdateState> report, Action beforeRestart)
         catch (Exception e)
         {
             Log.Error("Güncelleme denetimi", e);
-            report(new("update", "error", Message: "Güncelleme denetlenemedi. İnternet bağlantını kontrol edip tekrar dene."));
+            report(new("update", "error", Message: L.T("Güncelleme denetlenemedi. İnternet bağlantını kontrol edip tekrar dene.")));
         }
         finally { _busy.Release(); }
     }
@@ -51,7 +51,7 @@ sealed class Updater(Action<UpdateState> report, Action beforeRestart)
         catch (Exception e)
         {
             Log.Error("Güncelleme kurulumu", e);
-            report(new("update", "available", version, Message: "Güncelleme indirilemedi. Tekrar deneyebilirsin."));
+            report(new("update", "available", version, Message: L.T("Güncelleme indirilemedi. Tekrar deneyebilirsin.")));
         }
         finally { _busy.Release(); }
     }

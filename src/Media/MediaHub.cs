@@ -21,7 +21,7 @@ static class MediaApps
     [
         ("spotify", "Spotify", "spotify"), ("msedge", "Edge", "msedge"), ("microsoftedge", "Edge", "msedge"), ("operagx", "Opera GX", "opera"), ("opera", "Opera", "opera"),
         ("brave", "Brave", "brave"), ("vivaldi", "Vivaldi", "vivaldi"), ("yandex", "Yandex", "browser"), ("chrome", "Chrome", "chrome"), ("firefox", "Firefox", "firefox"),
-        ("applemusic", "Apple Music", null), ("zunemusic", "Medya Oynatıcı", null), ("zunevideo", "Filmler ve TV", null), ("vlc", "VLC", "vlc"),
+        ("applemusic", "Apple Music", null), ("zunemusic", L.T("Medya Oynatıcı"), null), ("zunevideo", L.T("Filmler ve TV"), null), ("vlc", "VLC", "vlc"),
     ];
     public static (string? Name, string? Exe) Find(string app)
     {
@@ -34,9 +34,9 @@ static class MediaApps
     public static string Name(string app) => Names.GetOrAdd(app, id =>
     {
         if (Find(id).Name is { } name) return name;
-        if (id.Contains('!')) return Log.Try("Uygulama adı", "Medya", () => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) ? Windows.ApplicationModel.AppInfo.GetFromAppUserModelId(id).DisplayInfo.DisplayName : "Medya");
+        if (id.Contains('!')) return Log.Try("Uygulama adı", L.T("Medya"), () => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) ? Windows.ApplicationModel.AppInfo.GetFromAppUserModelId(id).DisplayInfo.DisplayName : L.T("Medya"));
         var file = id[(id.LastIndexOf('\\') + 1)..];
-        return file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? file[..^4] : file.Length is > 0 and < 24 ? file : "Medya";
+        return file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? file[..^4] : file.Length is > 0 and < 24 ? file : L.T("Medya");
     });
 }
 

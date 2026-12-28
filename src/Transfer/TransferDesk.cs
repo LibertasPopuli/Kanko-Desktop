@@ -62,7 +62,7 @@ sealed class TransferDesk : IDisposable
         var added = paths.Where(p => !Files.Contains(p, StringComparer.OrdinalIgnoreCase)).ToList();
         var good = added.Where(File.Exists).Take(MaxFiles - Files.Count).ToList();
         Files = [.. Files, .. good];
-        Notice = added.Any(Directory.Exists) ? "Klasör gönderilemez, içindeki dosyaları seç." : null;
+        Notice = added.Any(Directory.Exists) ? L.T("Klasör gönderilemez, içindeki dosyaları seç.") : null;
         _server?.Share(Files);
         _changed();
         if (good.Count > 0) _ = Start();
@@ -80,7 +80,7 @@ sealed class TransferDesk : IDisposable
             _changed();
             var allowed = await Firewall.Allow();
             Waiting = false;
-            if (!allowed) { Notice = "Yönetici izni verilmedi. Telefonun bu bilgisayara ulaşması için bir kez gerekli."; _changed(); return; }
+            if (!allowed) { Notice = L.T("Yönetici izni verilmedi. Telefonun bu bilgisayara ulaşması için bir kez gerekli."); _changed(); return; }
         }
         _allowed = true;
         Listen();
@@ -90,16 +90,16 @@ sealed class TransferDesk : IDisposable
     {
         _nets = Log.Try("Ağlar", [], LocalNet.All);
         var net = _nets.Find(n => n.Name == _settings.TransferNet) ?? _nets.FirstOrDefault();
-        if (net is null) { Notice = "Bu bilgisayar bir ağa bağlı görünmüyor."; _changed(); return; }
+        if (net is null) { Notice = L.T("Bu bilgisayar bir ağa bağlı görünmüyor."); _changed(); return; }
         try
         {
             var server = _server = new TransferServer(net, Path.Combine(AppContext.BaseDirectory, "wwwroot"), Folder);
             server.Changed += () => _ui(() => { if (_server == server) _changed(); });
-            server.Idle += () => _ui(() => { if (_server != server) return; Stop(); Notice = "Uzun süre kullanılmadığı için kapandı."; _changed(); });
+            server.Idle += () => _ui(() => { if (_server != server) return; Stop(); Notice = L.T("Uzun süre kullanılmadığı için kapandı."); _changed(); });
             server.Received += path => _ui(() => OnReceived(path));
             server.Share(Files);
         }
-        catch (Exception e) { Log.Error("QR Transfer", e); _server = null; Notice = "Bağlantı açılamadı. Tekrar dene."; }
+        catch (Exception e) { Log.Error("QR Transfer", e); _server = null; Notice = L.T("Bağlantı açılamadı. Tekrar dene."); }
         _changed();
     }
 
@@ -127,7 +127,7 @@ sealed class TransferDesk : IDisposable
     {
         if (_server is null || Log.Try("Ağlar", [], LocalNet.All).Any(n => n.Address.Equals(_server.Net.Address))) return;
         Stop();
-        Notice = "Ağ bağlantısı değişti. QR kodu yeniden göster.";
+        Notice = L.T("Ağ bağlantısı değişti. QR kodu yeniden göster.");
         _changed();
     });
 
@@ -147,10 +147,10 @@ sealed class TransferDesk : IDisposable
     string? Output(string id) => _results.Find(r => r.Id == id)?.Path is { } p && File.Exists(p) ? p : null;
     public void Open(string id)
     {
-        if (Output(id) is not { } p) { Notice = "Dosya artık yerinde değil."; _changed(); }
-        else if (!(Safe.Contains(Path.GetExtension(p)) ? Folders.Open(p) : Folders.Show(p))) { Notice = "Bu dosyayı açacak bir program bulunamadı."; _changed(); }
+        if (Output(id) is not { } p) { Notice = L.T("Dosya artık yerinde değil."); _changed(); }
+        else if (!(Safe.Contains(Path.GetExtension(p)) ? Folders.Open(p) : Folders.Show(p))) { Notice = L.T("Bu dosyayı açacak bir program bulunamadı."); _changed(); }
     }
-    public void Show(string id) { if (Output(id) is { } p) Folders.Show(p); else { Notice = "Dosya artık yerinde değil."; _changed(); } }
+    public void Show(string id) { if (Output(id) is { } p) Folders.Show(p); else { Notice = L.T("Dosya artık yerinde değil."); _changed(); } }
     public void OpenFolder() => Folders.Open(Log.Try("Klasör", Folder, () => Directory.CreateDirectory(Folder).FullName));
 
     public object State => new

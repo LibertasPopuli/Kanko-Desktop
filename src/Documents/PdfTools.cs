@@ -27,7 +27,7 @@ static partial class PdfTools
     /// <summary>Seçilen sayfaları verilen sırayla yeni belgeye koyar. Sayfa çıkarılmadıysa belge olduğu gibi korunur (yer imleri, form alanları).</summary>
     public static byte[] Arrange(IReadOnlyList<byte[]> files, IReadOnlyList<PageRef> pages, HashSet<string> notes)
     {
-        if (pages.Count == 0) throw new ConvertException("Kaydedilecek sayfa kalmadı.");
+        if (pages.Count == 0) throw new ConvertException(L.T("Kaydedilecek sayfa kalmadı."));
         if (pages.All(p => p.File == pages[0].File) && !Pdf.Signed(files[pages[0].File]) && Whole(files[pages[0].File], pages) is { } same) return same;
         var sources = new Dictionary<int, PdfDocument>();
         try
@@ -39,11 +39,11 @@ static partial class PdfTools
                 {
                     sources[p.File] = from = Pdf.Open(files[p.File], PdfDocumentOpenMode.Import);
                     var root = from.Internals.Catalog.Elements;
-                    if (root.ContainsKey("/Outlines") || root.ContainsKey("/AcroForm")) notes.Add("Yer imleri ve doldurulabilir alanlar yeni dosyaya geçmez.");
+                    if (root.ContainsKey("/Outlines") || root.ContainsKey("/AcroForm")) notes.Add(L.T("Yer imleri ve doldurulabilir alanlar yeni dosyaya geçmez."));
                     // Çıkarılan sayfanın içeriği, kalan sayfaların bağlantıları üzerinden yeni dosyaya sızmasın.
                     foreach (var page in from.Pages) Detach(page);
                 }
-                if (p.Page < 0 || p.Page >= from.PageCount) throw new ConvertException("Dosya bu arada değişmiş, yeniden ekle.");
+                if (p.Page < 0 || p.Page >= from.PageCount) throw new ConvertException(L.T("Dosya bu arada değişmiş, yeniden ekle."));
                 var added = to.AddPage(from.Pages[p.Page]);
                 added.Rotate = Turn(added.Rotate + p.Turn);
             }

@@ -27,14 +27,14 @@ sealed class ConvertDesk(Settings settings, Func<string, Task<byte[]>> printPdf,
 
     public void Add(IEnumerable<string> paths)
     {
-        if (Busy) { Notice = "Önce süren iş bitsin."; changed(); return; }
+        if (Busy) { Notice = L.T("Önce süren iş bitsin."); changed(); return; }
         // Aynı anda bırakılanlar Dosya Gezgini'ndeki sırayla dizilir: "sayfa 2", "sayfa 10"dan önce gelir.
         var added = paths.Where(p => !Files.Contains(p, StringComparer.OrdinalIgnoreCase)).Order(Comparer<string>.Create(StrCmpLogicalW)).ToList();
         var good = added.Where(p => Converter.KindOf(p) is not null && File.Exists(p)).ToList();
         var bad = added.Except(good).ToList();
         Files = [.. Files, .. good.Take(MaxFiles - Files.Count)];
         Last = null;
-        Notice = bad.Count == 0 ? null : bad.Count == 1 ? $"“{Path.GetFileName(bad[0])}” desteklenmiyor." : $"{bad.Count} dosya desteklenmediği için eklenmedi.";
+        Notice = bad.Count == 0 ? null : bad.Count == 1 ? L.F($"“{Path.GetFileName(bad[0])}” desteklenmiyor.") : L.F($"{bad.Count} dosya desteklenmediği için eklenmedi.");
         Refresh();
     }
 
@@ -44,7 +44,7 @@ sealed class ConvertDesk(Settings settings, Func<string, Task<byte[]>> printPdf,
     void Refresh()
     {
         (Targets, Tools) = (Converter.Targets(Files), Converter.ToolsFor(Files));
-        if (Files.Count > 1 && Targets.Count == 0) Notice ??= "Dosyaların türleri farklı, yalnızca tek PDF'te birleştirilebilir.";
+        if (Files.Count > 1 && Targets.Count == 0) Notice ??= L.T("Dosyaların türleri farklı, yalnızca tek PDF'te birleştirilebilir.");
         changed();
     }
 
@@ -115,7 +115,7 @@ sealed class ConvertDesk(Settings settings, Func<string, Task<byte[]>> printPdf,
             catch (Exception e)
             {
                 if (e is not ConvertException) Log.Error("Küçük resim", e);
-                say(new { type = "convPages", token, file = at, count = 0, locked = e.Message == Pdf.Locked, error = e is ConvertException ? e.Message : "Bu dosya açılamadı." });
+                say(new { type = "convPages", token, file = at, count = 0, locked = e.Message == Pdf.Locked, error = e is ConvertException ? e.Message : L.T("Bu dosya açılamadı.") });
             }
         }
     }
@@ -131,9 +131,9 @@ sealed class ConvertDesk(Settings settings, Func<string, Task<byte[]>> printPdf,
 
     string? Output(string id) => _results.Find(r => r.Id == id).Result?.Output is { } o && Path.Exists(o) ? o : null;
     /// <summary>Yalnızca kendi ürettiği dosyaları açar.</summary>
-    public void Open(string id) { if (Output(id) is not { } o) Lost(); else if (!Folders.Open(o)) { Notice = "Bu dosyayı açacak bir program bulunamadı."; changed(); } }
+    public void Open(string id) { if (Output(id) is not { } o) Lost(); else if (!Folders.Open(o)) { Notice = L.T("Bu dosyayı açacak bir program bulunamadı."); changed(); } }
     public void Show(string id) { if (Output(id) is { } o) Folders.Show(o); else Lost(); }
-    void Lost() { Notice = "Dosya artık yerinde değil."; changed(); }
+    void Lost() { Notice = L.T("Dosya artık yerinde değil."); changed(); }
     public void OpenFolder() => Folders.Open(Log.Try("Klasör", Folder, () => Directory.CreateDirectory(Folder).FullName));
 
     public object State => new

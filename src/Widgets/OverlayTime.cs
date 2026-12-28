@@ -60,7 +60,7 @@ abstract partial class Overlay
         foreach (var t in time.Timers.OrderBy(time.Left).Take(TimerRows))
         {
             var left = TimeDesk.Clock(time.Left(t));
-            string stop = t.Left is null ? "Duraklat" : "Sürdür", x = "Sil";
+            string stop = t.Left is null ? L.T("Duraklat") : L.T("Sürdür"), x = L.T("Sil");
             Write(g, left, big, Fade(t.Left is null ? Ink : Soft, alpha), r.X, y + S(3));
             var bx = r.Right - PillWidth(g, small, stop) - PillWidth(g, small, x) - S(6);
             var name = r.X + Math.Max(S(62), Measure(g, left, big) + S(12));
@@ -77,11 +77,11 @@ abstract partial class Overlay
             var x = r.X + Measure(g, when, small) + S(9);
             Write(g, next.Text, small, Fade(Ink, alpha), x, y + S(3), r.Right - x);
         }
-        else if (time.Timers.Count == 0) Write(g, "Geri sayım başlat", small, Fade(Soft, alpha), r.X, y + S(3));
+        else if (time.Timers.Count == 0) Write(g, L.T("Geri sayım başlat"), small, Fade(Soft, alpha), r.X, y + S(3));
         // Bu pencereler odağı hiç almadığı için yazı yazılamaz: hazır süreler burada, gerisi uygulamada.
         float at = r.X, by = r.Bottom - S(27);
-        foreach (var minutes in (int[])[5, 10, 25]) at = Pill(g, f, "timer-go:" + minutes, $"{minutes} dk", at, by, alpha, () => time.Start(minutes * TimeDesk.Minute));
-        const string more = "Hatırlatıcı", less = "Diğer";
+        foreach (var minutes in (int[])[5, 10, 25]) at = Pill(g, f, "timer-go:" + minutes, L.F($"{minutes} dk"), at, by, alpha, () => time.Start(minutes * TimeDesk.Minute));
+        string more = L.T("Hatırlatıcı"), less = L.T("Diğer");
         var label = at + PillWidth(g, f, more) <= r.Right + 1 ? more : less;
         Pill(g, f, "timer-more", label, at, by, alpha, () => OpenTimer?.Invoke());
     }

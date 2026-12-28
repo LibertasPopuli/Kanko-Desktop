@@ -25,6 +25,7 @@ Uygulama imzalı olmadığı için Windows "bilinmeyen yayıncı" uyarısı gös
 - Dosya dönüştürme: resim, PDF, Word, metin ve UYAP Doküman Editörü (UDF) dosyaları arasında; PDF'te sayfa silme, döndürme, sıralama, bölme, birleştirme, numara, damga, şifre ve verilen boyutun altına küçültme; TIFF sayfalarını ayırma, fotoğraftan konum bilgisini silme, belgelerdeki resimleri çıkarma. Uygulama penceresine, adaya ya da mini pencereye sürükleyip bırakılabilir. Her şey bilgisayarda yapılır, asıl dosya değişmez
 - QR Transfer: telefonun kamerasıyla QR okutup aynı ağdaki iPhone ya da Android telefonla iki yönlü dosya aktarımı. Telefona uygulama gerekmez, dosyalar internete çıkmaz. Kod 30 saniyede bir değişir; ilk kullanımda güvenlik duvarı kuralı için bir kez yönetici izni istenir
 - Koyu görünüm (isteğe bağlı): sürekli ya da yalnızca güneş battıktan sonra
+- Türkçe ya da İngilizce: ilk açılışta sorulur, Ayarlar’dan istendiğinde değişir (metinler `src/wwwroot/en.js`, denetim `tools/dil.py`)
 - FPS (isteğe bağlı, yönetici izni ister): Windows olay kayıtlarından ölçülür, oyuna müdahale edilmez
 
 Uygulama donanımı yalnızca okur, ayarını değiştirmez. Oluşturduğu dosyalar `Belgeler\Kanko Desktop` içinde, araca göre ayrı klasörlerde durur.

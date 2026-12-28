@@ -13,18 +13,18 @@ static class WordApp
     /// <summary>Başarısızsa ConvertException atar.</summary>
     public static async Task Save(string from, string to, int format)
     {
-        if (!await One.WaitAsync(TimeSpan.FromSeconds(5))) throw new ConvertException("Word önceki işi hâlâ bitirmedi.");
+        if (!await One.WaitAsync(TimeSpan.FromSeconds(5))) throw new ConvertException(L.T("Word önceki işi hâlâ bitirmedi."));
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
             try { Run(from, to, format); done.SetResult(); }
-            catch (Exception e) { Log.Error("Word", e); done.SetException(new ConvertException("Word bu dosyayı açamadı.")); }
+            catch (Exception e) { Log.Error("Word", e); done.SetException(new ConvertException(L.T("Word bu dosyayı açamadı."))); }
             finally { One.Release(); }
         }) { IsBackground = true, Name = "Word" };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         try { await done.Task.WaitAsync(TimeSpan.FromMinutes(3)); }
-        catch (TimeoutException) { throw new ConvertException("Word yanıt vermedi. Ekranda bir Word sorusu açık kalmış olabilir."); }
+        catch (TimeoutException) { throw new ConvertException(L.T("Word yanıt vermedi. Ekranda bir Word sorusu açık kalmış olabilir.")); }
     }
 
     static void Run(string from, string to, int format)

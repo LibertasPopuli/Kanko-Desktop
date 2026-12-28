@@ -35,6 +35,7 @@ static class Program
             return 0;
         }
         ApplicationConfiguration.Initialize();
+        L.Lang = smoke is not null ? "tr" : Settings.Load().Language ?? L.Default;
         // Tepsi kapalıyken gizli başlamak uygulamayı ulaşılmaz yapar.
         var hidden = smoke is not null || args.Contains("--tray") && Settings.Load().Tray;
         Application.Run(new MainForm(hidden, smoke, show));
@@ -198,6 +199,8 @@ static class Program
         // İlk kurulum: her şey kapalı ve boş.
         var fresh = Settings.Fresh().Upgrade();
         Check(fresh is { NotifyCorner: false, NotifyIsland: false, NotifyMini: false, NotifySound: false, FirstRun: true, Tray: false, Mini: false, Island: false, Report: false, Battery: false, Clip: false, IslandSmall: [], Pages: [{ Items: [] }], MiniPages: [{ Items: [] }], WantsFps: false }, "ilk kurulumda her şey kapalı olmalı");
+
+        Check(fresh.Language is null && Settings.Parse("{}").Language == "tr" && Settings.Parse(System.Text.Json.JsonSerializer.Serialize(new Settings { Language = "en" }, Json)).Language == "en", "dil: yeni kurulumda sorulmalı, eski kullanıcı Türkçe kalmalı, seçim korunmalı");
 
         var s = new Settings { IslandBig = ["mem", "fps"], Island = true, Pages = [] }.Upgrade();
         Check(s.Pages is [{ Name: "Genel", Items: ["mem", "fps"] }] && s.WantsFps, "eski ada ayarı ilk sayfaya taşınmalı");

@@ -17,7 +17,7 @@ sealed record ClipItem(string Id, string Kind, string Text, long Time, bool Pinn
     {
         get
         {
-            if (Kind == "image") return $"Resim {Width}×{Height}";
+            if (Kind == "image") return L.F($"Resim {Width}×{Height}");
             var t = string.Join(' ', ClipStore.Cut(Text, 300).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
             if (Kind == "link") t = t[(t.IndexOf("://", StringComparison.Ordinal) + 3)..];
             return ClipStore.Cut(t, 120);

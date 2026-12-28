@@ -15,29 +15,29 @@ const s = (tag, attrs, ...kids) => add(document.createElementNS(SVG, tag), attrs
 const text = (el, v) => { if (el.textContent !== v) el.textContent = v; };
 
 const fmt = (v, d = 0) => v === undefined || v === null || !isFinite(v) ? '–'
-  : v.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  : v.toLocaleString(LOC, { minimumFractionDigits: d, maximumFractionDigits: d });
 function bytes(v) {
   const u = ['B', 'KB', 'MB', 'GB', 'TB'];
   let i = 0;
   while (v >= 1000 && i < 4) { v /= 1024; i++; }
   return `${fmt(v, i > 0 && v < 100 ? 1 : 0)} ${u[i]}`;
 }
-const rate = v => bytes(v) + '/sn';
+const rate = v => bytes(v) + T('/sn');
 
 let grads = 0;
 /** Zaman grafiği. series: [{name, color, get(örnek)}]; en çok iki seri, tek eksen. fit: eldeki bütün süreyi, değerlerin aralığına göre gösterir. area: çizginin altı dolar. */
 function chart(title, series, opt) {
-  const W = 600, H = 150, T = 8, B = opt.area ? 0 : 20;
+  const W = 600, H = 150, TOP = 8, B = opt.area ? 0 : 20;
   const paths = series.map(x => s('path', { stroke: x.color, 'vector-effect': 'non-scaling-stroke' }));
   const fills = opt.area ? series.map(x => { const id = 'fill' + grads++; return [s('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 }, s('stop', { offset: 0, 'stop-color': x.color, 'stop-opacity': .34 }), s('stop', { offset: 1, 'stop-color': x.color, 'stop-opacity': 0 })), s('path', { class: 'fill', fill: `url(#${id})` })]; }) : [];
-  const cross = s('line', { class: 'cross', y1: T, y2: H - B, visibility: 'hidden', 'vector-effect': 'non-scaling-stroke' });
+  const cross = s('line', { class: 'cross', y1: TOP, y2: H - B, visibility: 'hidden', 'vector-effect': 'non-scaling-stroke' });
   const plot = s('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none' },
-    opt.area ? null : [0, .5, 1].map(f => s('line', { class: 'rule', x1: 0, x2: W, y1: T + f * (H - T - B), y2: T + f * (H - T - B), 'vector-effect': 'non-scaling-stroke' })), fills.flat(), paths, cross);
+    opt.area ? null : [0, .5, 1].map(f => s('line', { class: 'rule', x1: 0, x2: W, y1: TOP + f * (H - TOP - B), y2: TOP + f * (H - TOP - B), 'vector-effect': 'non-scaling-stroke' })), fills.flat(), paths, cross);
   // Yazılar esnemesin diye grafiğin üstüne ayrı bir katman olarak konur.
   const top = h('span'), box = h('div', { class: 'chart' }, plot);
   const label = 'position:absolute;font-size:11px;color:var(--dim);';
-  top.style.cssText = label + `right:2px;top:${T + 2}px`;
-  const from = h('span'), now = h('span', {}, 'şimdi');
+  top.style.cssText = label + `right:2px;top:${TOP + 2}px`;
+  const from = h('span'), now = h('span', {}, T('şimdi'));
   from.style.cssText = label + 'left:0;bottom:0'; now.style.cssText = label + 'right:0;bottom:0';
   box.append(...opt.area ? [] : [top, from, now]);
   const vals = series.map(() => h('b'));
@@ -56,7 +56,7 @@ function chart(title, series, opt) {
     const p = data.reduce((a, b) => Math.abs(b.time - at) < Math.abs(a.time - at) ? b : a);
     const x = W * (1 - (last - p.time) / span);
     cross.setAttribute('x1', x); cross.setAttribute('x2', x); cross.setAttribute('visibility', 'visible');
-    t.textContent = new Date(p.time).toLocaleTimeString('tr-TR') + series.map(q => `\n${series.length > 1 ? q.name + ': ' : ''}${opt.format(q.get(p))}`).join('');
+    t.textContent = new Date(p.time).toLocaleTimeString(LOC) + series.map(q => `\n${series.length > 1 ? q.name + ': ' : ''}${opt.format(q.get(p))}`).join('');
     t.hidden = false;
     t.style.left = Math.min(hover.x + 14, innerWidth - t.offsetWidth - 8) + 'px';
     t.style.top = Math.max(8, hover.y - t.offsetHeight - 10) + 'px';
@@ -81,14 +81,14 @@ function chart(title, series, opt) {
           if (p.time - prev > (opt.fit ? 60000 : 5000)) pen = 'M'; // uyku sonrası boşluğu çizgiyle doldurma
           prev = p.time;
           x = (W * (1 - (last.time - p.time) / span)).toFixed(1); if (pen === 'M' && first !== undefined && opt.area) pen = 'L'; first ??= x;
-          d += `${pen}${x} ${(T + (1 - Math.min(1, (v - low) / (max - low))) * (H - T - B)).toFixed(1)}`;
+          d += `${pen}${x} ${(TOP + (1 - Math.min(1, (v - low) / (max - low))) * (H - TOP - B)).toFixed(1)}`;
           pen = 'L';
         }
         paths[i].setAttribute('d', d); fills[i]?.[1].setAttribute('d', d && `${d}L${x} ${H}L${first} ${H}Z`);
         text(vals[i], opt.format(q.get(last)));
       });
       text(top, opt.format(max));
-      text(from, '2 dk önce'); if (opt.fit) box.setAttribute('aria-label', `${title}, son ${Math.max(1, Math.round(span / 60000))} dakika`);
+      text(from, T('2 dk önce')); if (opt.fit) box.setAttribute('aria-label', T`${title}, son ${Math.max(1, Math.round(span / 60000))} dakika`);
       tip();
     }
   };

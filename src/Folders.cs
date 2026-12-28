@@ -8,7 +8,9 @@ namespace Kanko;
 /// </summary>
 static class Folders
 {
-    public const string Converted = "Dönüştürülenler", Transfers = "QR Transfer";
+    public const string Transfers = "QR Transfer";
+    /// <summary>Dil değişse de dosyalar tek yerde kalsın diye var olan klasör sürdürülür.</summary>
+    public static string Converted => Directory.Exists(Of("Dönüştürülenler")) || !L.En && !Directory.Exists(Of("Converted")) ? "Dönüştürülenler" : "Converted";
     static string Documents => Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
     /// <summary>Otomatik testte değiştirilir.</summary>
     public static string Root = Path.Combine(Documents, "Kanko Desktop");

@@ -78,7 +78,7 @@ sealed class Island : Overlay
     /// <summary>Yeni açılan ada hiç görünmezse çalışmıyor sanılır; içi tümüyle boşken bunu yazar.</summary>
     bool Blank => !_settings.IslandHide && _settings.IslandSmall.Count == 0 && _settings.Pages.All(p => p.Items.Count == 0);
     bool Tiny => !Blank && (_settings.IslandHide || _small.Count == 0);
-    const string BlankText = "Ada boş";
+    static string BlankText => L.T("Ada boş");
 
     void Step()
     {
@@ -229,7 +229,7 @@ sealed class Island : Overlay
         using Font plain = Plain(12.5f), text = Plain(13.5f), value = Plain(21);
         using var plate = new SolidBrush(Fade(White(24), alpha));
         var top = S(14);
-        if (page.Empty) { Write(g, "Bu sayfa boş. Uygulamalar, Ada bölümünden bir şeyler ekle.", plain, Fade(Soft, alpha), Pad, top + S(12)); return; }
+        if (page.Empty) { Write(g, L.T("Bu sayfa boş. Uygulamalar, Ada bölümünden bir şeyler ekle."), plain, Fade(Soft, alpha), Pad, top + S(12)); return; }
         var cols = Math.Clamp(page.Cells.Count, 1, Columns);
         // Pano ya da sekmeler sayfayı genişletince kutular alana yayılır.
         var tile = (width - 2 * Pad + Gap) / cols;
@@ -271,9 +271,9 @@ sealed class Island : Overlay
             for (var i = 0; i < items.Count; i++) DrawClip(g, _clips, items[i], new RectangleF(x, top + S(26) + i * S(29), w, S(28)), text, alpha);
         }
         float left = Pad - S(8), full = width - 2 * left, half = (full - S(12)) / 2;
-        var none = !_settings.Clip ? "Pano geçmişi kapalı. Ana pencereden açabilirsin." : _settings.ClipPaused ? "Pano duraklatıldı" : "Henüz bir şey kopyalanmadı";
-        Column(_settings.Clip && _settings.ClipPaused ? "Son kopyalananlar (duraklatıldı)" : "Son kopyalananlar", recent, none, left, pinned.Count > 0 ? half : full);
-        if (pinned.Count > 0) Column("Sabitlenenler", pinned, "", left + half + S(12), half);
+        var none = !_settings.Clip ? L.T("Pano geçmişi kapalı. Ana pencereden açabilirsin.") : _settings.ClipPaused ? L.T("Pano duraklatıldı") : L.T("Henüz bir şey kopyalanmadı");
+        Column(_settings.Clip && _settings.ClipPaused ? L.T("Son kopyalananlar (duraklatıldı)") : L.T("Son kopyalananlar"), recent, none, left, pinned.Count > 0 ? half : full);
+        if (pinned.Count > 0) Column(L.T("Sabitlenenler"), pinned, "", left + half + S(12), half);
     }
 
     /// <summary>Çok değer seçilen kutuda yazıyı sığacak kadar küçültür.</summary>

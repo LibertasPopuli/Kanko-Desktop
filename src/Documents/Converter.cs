@@ -1,6 +1,6 @@
 namespace Kanko.Documents;
 
-record Target(string Id, string Name);
+record Target(string Id, string Text) { public string Name => L.T(Text); }
 /// <summary>Output: oluşan dosya ya da klasör. Hata varsa boştur.</summary>
 record Result(string Source, string? Output, string? Note, string? Error);
 
@@ -13,7 +13,7 @@ sealed partial class Converter(Func<string, Task<byte[]>> printPdf)
         [".pdf"] = "pdf", [".udf"] = "udf", [".docx"] = "docx", [".docm"] = "docx", [".doc"] = "doc", [".rtf"] = "doc", [".odt"] = "doc", [".txt"] = "txt",
     };
     static readonly Target[] All = [new("pdf", "PDF"), new("docx", "Word"), new("udf", "UDF"), new("txt", "Metin"), new("jpg", "JPG"), new("png", "PNG"), new("webp", "WEBP"), new("tiff", "TIFF")];
-    public static string Filter => "Desteklenen dosyalar|" + string.Join(";", Kinds.Keys.Select(k => "*" + k));
+    public static string Filter => L.T("Desteklenen dosyalar|") + string.Join(";", Kinds.Keys.Select(k => "*" + k));
     public static string? KindOf(string file) => Kinds.GetValueOrDefault(Path.GetExtension(file));
 
     static string[] For(string file) => KindOf(file) switch
@@ -43,7 +43,7 @@ sealed partial class Converter(Func<string, Task<byte[]>> printPdf)
         var current = files[0];
         try
         {
-            return await Work(folder, NameOf(files[0]) + " (birleşik)", files[0], async notes =>
+            return await Work(folder, NameOf(files[0]) + L.T(" (birleşik)"), files[0], async notes =>
             {
                 var parts = new List<byte[]>();
                 foreach (var f in files)
@@ -64,16 +64,17 @@ sealed partial class Converter(Func<string, Task<byte[]>> printPdf)
         return new(file, null, null, e switch
         {
             ConvertException => e.Message,
-            FileNotFoundException or DirectoryNotFoundException => "Dosya bulunamadı, taşınmış ya da silinmiş olabilir.",
-            UnauthorizedAccessException => "Dosyaya ya da klasöre erişim izni yok.",
-            IOException io when (io.HResult & 0xFFFF) is 32 or 33 => "Dosya başka bir programda açık. Kapatıp tekrar dene.",
-            IOException io when (io.HResult & 0xFFFF) is 39 or 112 => "Diskte yer kalmadı.",
-            _ => "Dönüştürülemedi. Dosya bozuk ya da alışılmadık bir yapıda olabilir.",
+            FileNotFoundException or DirectoryNotFoundException => L.T("Dosya bulunamadı, taşınmış ya da silinmiş olabilir."),
+            UnauthorizedAccessException => L.T("Dosyaya ya da klasöre erişim izni yok."),
+            IOException io when (io.HResult & 0xFFFF) is 32 or 33 => L.T("Dosya başka bir programda açık. Kapatıp tekrar dene."),
+            IOException io when (io.HResult & 0xFFFF) is 39 or 112 => L.T("Diskte yer kalmadı."),
+            _ => L.T("Dönüştürülemedi. Dosya bozuk ya da alışılmadık bir yapıda olabilir."),
         });
     }
 
-    static async Task<Result> Work(string folder, string name, string source, Func<HashSet<string>, Task<List<(string Suffix, string Ext, byte[] Data)>>> make, string many = " (sayfalar)")
+    static async Task<Result> Work(string folder, string name, string source, Func<HashSet<string>, Task<List<(string Suffix, string Ext, byte[] Data)>>> make, string? many = null)
     {
+        many ??= L.T(" (sayfalar)");
         var notes = new HashSet<string>();
         var files = await make(notes);
         return await Task.Run(() =>
@@ -100,13 +101,13 @@ sealed partial class Converter(Func<string, Task<byte[]>> printPdf)
 
     async Task<byte[]> ReadFile(string file, HashSet<string> notes)
     {
-        if (new FileInfo(file).Length > 500L << 20) throw new ConvertException("Dosya 500 MB'tan büyük.");
+        if (new FileInfo(file).Length > 500L << 20) throw new ConvertException(L.T("Dosya 500 MB'tan büyük."));
         // Word'de açık duran belge de okunabilsin diye paylaşımlı açılır.
         await using var s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var data = new byte[s.Length];
         await s.ReadExactlyAsync(data);
-        if (data.Length == 0) throw new ConvertException("Dosya boş.");
-        if (KindOf(file) == "pdf" && Pdf.Signed(data)) notes.Add("E-imza kopyaya geçmez, imzalı asıl dosyayı sakla.");
+        if (data.Length == 0) throw new ConvertException(L.T("Dosya boş."));
+        if (KindOf(file) == "pdf" && Pdf.Signed(data)) notes.Add(L.T("E-imza kopyaya geçmez, imzalı asıl dosyayı sakla."));
         if (KindOf(file) == "pdf" && _passwords.TryGetValue(file, out var password)) return await Task.Run(() => PdfTools.Unlock(data, password)) ?? data;
         return data;
     }
@@ -128,18 +129,18 @@ sealed partial class Converter(Func<string, Task<byte[]>> printPdf)
 
     async Task<List<(string, string, byte[])>> One(string file, string target, double megabytes, HashSet<string> notes)
     {
-        var kind = KindOf(file) ?? throw new ConvertException("Bu dosya türü desteklenmiyor.");
-        if (kind == "doc" && !WordApp.Available) throw new ConvertException("Bu tür için bilgisayarda Microsoft Word kurulu olmalı.");
+        var kind = KindOf(file) ?? throw new ConvertException(L.T("Bu dosya türü desteklenmiyor."));
+        if (kind == "doc" && !WordApp.Available) throw new ConvertException(L.T("Bu tür için bilgisayarda Microsoft Word kurulu olmalı."));
         static List<(string, string, byte[])> Single(string ext, byte[] data) => [("", ext, data)];
 
         if (target == "shrink")
         {
             var data = await ReadFile(file, notes);
             var max = (long)(megabytes * 1024 * 1024);
-            if (data.Length <= max) throw new ConvertException($"Dosya zaten {Size(data.Length)}, sınırın altında.");
-            if (kind == "image") return Single(".jpg", await Task.Run(() => Images.Shrink(data, max)) ?? throw new ConvertException("Resim bu boyuta indirilemedi."));
+            if (data.Length <= max) throw new ConvertException(L.F($"Dosya zaten {Size(data.Length)}, sınırın altında."));
+            if (kind == "image") return Single(".jpg", await Task.Run(() => Images.Shrink(data, max)) ?? throw new ConvertException(L.T("Resim bu boyuta indirilemedi.")));
             var (small, reached) = await Task.Run(() => Pdf.Shrink(data, max));
-            if (!reached) notes.Add($"İstenen boyuta inemedi, en fazla {Size(small.Length)} oldu.");
+            if (!reached) notes.Add(L.F($"İstenen boyuta inemedi, en fazla {Size(small.Length)} oldu."));
             return Single(".pdf", small);
         }
         if (kind == "image")
@@ -161,10 +162,10 @@ sealed partial class Converter(Func<string, Task<byte[]>> printPdf)
             try
             {
                 var made = await ByWord(file, target == "pdf" ? WordApp.Pdf : WordApp.Docx, notes);
-                if (kind == "pdf") notes.Add("PDF'te paragraf bilgisi olmadığı için düzeni kontrol et.");
+                if (kind == "pdf") notes.Add(L.T("PDF'te paragraf bilgisi olmadığı için düzeni kontrol et."));
                 return Single("." + target, made);
             }
-            catch (ConvertException) when (kind != "doc") { notes.Add("Word kullanılamadı, görünüm yaklaşık olabilir."); }
+            catch (ConvertException) when (kind != "doc") { notes.Add(L.T("Word kullanılamadı, görünüm yaklaşık olabilir.")); }
 
         var doc = await ReadDoc(kind, file, notes);
         var bytes = target switch
@@ -173,10 +174,10 @@ sealed partial class Converter(Func<string, Task<byte[]>> printPdf)
             "docx" => await Task.Run(() => Docx.Write(doc)),
             "udf" => await Task.Run(() => Udf.Write(doc)),
             "txt" => [0xEF, 0xBB, 0xBF, .. System.Text.Encoding.UTF8.GetBytes(doc.Text())],
-            _ => throw new ConvertException("Bu dönüşüm desteklenmiyor."),
+            _ => throw new ConvertException(L.T("Bu dönüşüm desteklenmiyor.")),
         };
-        if (kind == "docx" && target == "pdf" && !WordApp.Available) notes.Add("Word kurulu olmadığı için görünüm yaklaşık olabilir.");
-        if (target == "udf") notes.Add("Göndermeden önce UYAP Editör'de kontrol et.");
+        if (kind == "docx" && target == "pdf" && !WordApp.Available) notes.Add(L.T("Word kurulu olmadığı için görünüm yaklaşık olabilir."));
+        if (target == "udf") notes.Add(L.T("Göndermeden önce UYAP Editör'de kontrol et."));
         foreach (var n in doc.Notes) notes.Add(n);
         return Single("." + target, bytes);
     }
@@ -190,6 +191,6 @@ sealed partial class Converter(Func<string, Task<byte[]>> printPdf)
         _ => PlainText.Read(await ReadFile(file, notes)),
     });
 
-    public static string Limit(double mb) => mb.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) + " MB";
+    public static string Limit(double mb) => mb.ToString("0.##", L.Culture) + " MB";
     public static string Size(long bytes) => Widgets.WidgetData.Bytes(bytes);
 }

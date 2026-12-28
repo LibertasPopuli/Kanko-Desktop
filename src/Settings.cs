@@ -49,6 +49,8 @@ sealed class Settings
     public bool NotifyIsland { get; set; }
     public bool NotifyMini { get; set; }
     public bool NotifySound { get; set; }
+    /// <summary>tr ya da en. İlk kurulumda boştur, karşılama ekranında sorulur; 1.15 ve öncesinden gelenler Türkçe kalır.</summary>
+    public string? Language { get; set; }
     /// <summary>normal, dark ya da night (güneş batınca koyu).</summary>
     public string Theme { get; set; } = "normal";
     /// <summary>Uygulamalar sayfasındaki kutuların sırası; boşsa kendi sırası.</summary>
@@ -85,14 +87,26 @@ sealed class Settings
     {
         if (Pages.Count == 0) Pages = [new("genel", "Genel", IslandBig)];
         if (MiniPages.Count == 0) MiniPages = [new("mini", "Genel", MiniItems)];
+        if (!FirstRun) Language ??= "tr";
         NotifyCorner ??= Tray;
         return this;
+    }
+
+    /// <summary>Uygulamanın kendi verdiği sayfa adları da dille değişir; kullanıcının yazdıklarına dokunulmaz.</summary>
+    public void SetLanguage(string language)
+    {
+        L.Lang = "en";
+        var pairs = new[] { "Genel", "Yeni sayfa", "Sayfa" }.Select(tr => (Tr: tr, En: L.T(tr))).ToList();
+        L.Lang = language;
+        string Name(string n) => language == "en" ? pairs.FirstOrDefault(p => p.Tr == n).En ?? n : pairs.FirstOrDefault(p => p.En == n).Tr ?? n;
+        Pages = [.. Pages.Select(p => p with { Name = Name(p.Name) })];
+        MiniPages = [.. MiniPages.Select(p => p with { Name = Name(p.Name) })];
     }
 
     public const int MaxPages = 8;
     static string PageName(string name, string fallback) => name.Trim() is { Length: > 0 } n ? n[..Math.Min(16, n.Length)] : fallback;
     static List<IslandPage> Added(List<IslandPage> list, string name, List<string> items) =>
-        list.Count < MaxPages ? [.. list, new(Guid.NewGuid().ToString("N")[..8], PageName(name, "Sayfa"), items)] : list;
+        list.Count < MaxPages ? [.. list, new(Guid.NewGuid().ToString("N")[..8], PageName(name, L.T("Sayfa")), items)] : list;
     public void AddPage(string name, params List<string> items) => Pages = Added(Pages, name, items);
     public void AddMiniPage(string name, params List<string> items) => MiniPages = Added(MiniPages, name, items);
     /// <summary>Sayfa hangi listedeyse onu değiştirir; kimlikler iki listede de benzersizdir.</summary>

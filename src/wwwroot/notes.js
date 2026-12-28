@@ -1,8 +1,8 @@
 'use strict';
 // Notlar sayfası ve Uygulamalar'daki kutuların sırası.
-const noteTitle = t => t.split('\n').map(q => q.trim()).find(Boolean) || 'Yeni not';
+const noteTitle = t => t.split('\n').map(q => q.trim()).find(Boolean) || T('Yeni not');
 const noteRest = t => { const all = t.split('\n').map(q => q.trim()).filter(Boolean); return all.slice(1).join(' '); };
-const fold = t => t.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
+const fold = t => t.toLocaleLowerCase(LOC).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
 const findNote = id => app.notes.items.find(n => n.id === id);
 let noteTimer, noteSend;
 /** Yazdıkça kaydedilir; başka nota geçerken bekleyen yazı hemen gider. */
@@ -20,13 +20,13 @@ addEventListener('pagehide', () => noteSend?.());
 const notesPage = { build() {
   if (!app.note && app.notes.items.length) app.note = { id: app.notes.items[0].id, text: app.notes.items[0].text };
   const now = app.note, list = h('div', { class: 'notelist' }), side = h('div', { class: 'notebar' }), state = h('span', { class: 'info' });
-  const search = h('input', { id: 'note-search', type: 'search', class: 'search', placeholder: 'Notlarda ara', 'aria-label': 'Notlarda ara', spellcheck: 'false', value: app.noteQuery, oninput: e => { app.noteQuery = e.target.value; draw(); } });
-  const box = h('textarea', { id: 'note-text', 'aria-label': 'Not', placeholder: 'Buraya yaz. İlk satır başlık olur.', spellcheck: 'false', maxlength: 100000, oninput: e => { now.text = e.target.value; keepNote(now.id, now.text); } });
+  const search = h('input', { id: 'note-search', type: 'search', class: 'search', placeholder: T('Notlarda ara'), 'aria-label': T('Notlarda ara'), spellcheck: 'false', value: app.noteQuery, oninput: e => { app.noteQuery = e.target.value; draw(); } });
+  const box = h('textarea', { id: 'note-text', 'aria-label': T('Not'), placeholder: T('Buraya yaz. İlk satır başlık olur.'), spellcheck: 'false', maxlength: 100000, oninput: e => { now.text = e.target.value; keepNote(now.id, now.text); } });
   if (now) box.value = now.text;
   let shown, barKey;
   return { el: [h('div', { class: 'notes' },
-      h('div', { class: 'noteside' }, h('button', { class: 'btn main', id: 'note-new', onclick: () => openNote(null) }, 'Yeni not'), search, list),
-      h('div', { class: 'notepad' }, now ? [side, box] : h('div', { class: 'note empty' }, h('p', {}, 'Henüz notun yok. Notların şifrelenir ve yalnızca bu bilgisayarda durur.')))),
+      h('div', { class: 'noteside' }, h('button', { class: 'btn main', id: 'note-new', onclick: () => openNote(null) }, T('Yeni not')), search, list),
+      h('div', { class: 'notepad' }, now ? [side, box] : h('div', { class: 'note empty' }, h('p', {}, T('Henüz notun yok. Notların şifrelenir ve yalnızca bu bilgisayarda durur.'))))),
     ],
     set() {
       const q = fold(app.noteQuery.trim()), items = app.notes.items.filter(n => !q || fold(n.text).includes(q)), key = JSON.stringify([items.map(n => [n.id, n.text.slice(0, 300), n.time, n.pinned]), now?.id, new Date().getDate()]);
@@ -34,18 +34,18 @@ const notesPage = { build() {
       if (key !== shown) {
         shown = key; const focus = list.contains(document.activeElement) && document.activeElement.id, at = list.scrollTop;
         list.replaceChildren(...items.map(n => h('button', { class: 'noteitem', id: 'n-' + n.id, 'aria-current': n.id === now?.id && 'true', onclick: () => openNote(n.id) },
-          h('strong', {}, noteTitle(n.text)), h('small', {}, `${n.pinned ? 'Sabit, ' : ''}${clipTime(n.time)}${noteRest(n.text) ? ', ' + noteRest(n.text).slice(0, 80) : ''}`))), ...(items.length || !q ? [] : [h('p', { class: 'info' }, 'Aramana uyan not yok.')]));
+          h('strong', {}, noteTitle(n.text)), h('small', {}, `${n.pinned ? T('Sabit, ') : ''}${clipTime(n.time)}${noteRest(n.text) ? ', ' + noteRest(n.text).slice(0, 80) : ''}`))), ...(items.length || !q ? [] : [h('p', { class: 'info' }, T('Aramana uyan not yok.'))]));
         list.scrollTop = at; if (focus) document.getElementById(focus)?.focus();
       }
       const own = now && findNote(now.id), next = JSON.stringify([!!own, own?.pinned]);
       if (now && next !== barKey) {
         barKey = next; const focus = side.contains(document.activeElement) && document.activeElement.id;
-        side.replaceChildren(...(own ? [h('button', { class: 'btn', id: 'note-pin', onclick: () => send(`note-pin:${now.id}:${own.pinned ? 0 : 1}`) }, own.pinned ? 'Sabiti kaldır' : 'Sabitle'),
-          h('button', { class: 'btn', id: 'note-remind', onclick: () => { noteSend?.(); app.remind = { ...freshForm(), text: noteTitle(now.text).slice(0, 120) }; open('timer'); document.getElementById('rem-text')?.focus(); } }, 'Hatırlatıcı kur'),
-          h('button', { class: 'btn', id: 'note-del', onclick: e => confirmClick(e.target, 'Silmek için tekrar bas', () => { clearTimeout(noteTimer); noteSend = null; app.note = null; app.notes.items = app.notes.items.filter(n => n.id !== now.id); send('note-remove:' + now.id); redraw(); }) }, 'Sil')] : []), state);
+        side.replaceChildren(...(own ? [h('button', { class: 'btn', id: 'note-pin', onclick: () => send(`note-pin:${now.id}:${own.pinned ? 0 : 1}`) }, own.pinned ? T('Sabiti kaldır') : T('Sabitle')),
+          h('button', { class: 'btn', id: 'note-remind', onclick: () => { noteSend?.(); app.remind = { ...freshForm(), text: noteTitle(now.text).slice(0, 120) }; open('timer'); document.getElementById('rem-text')?.focus(); } }, T('Hatırlatıcı kur')),
+          h('button', { class: 'btn', id: 'note-del', onclick: e => confirmClick(e.target, T('Silmek için tekrar bas'), () => { clearTimeout(noteTimer); noteSend = null; app.note = null; app.notes.items = app.notes.items.filter(n => n.id !== now.id); send('note-remove:' + now.id); redraw(); }) }, T('Sil'))] : []), state);
         if (focus) document.getElementById(focus)?.focus();
       }
-      text(state, !now ? '' : app.notes.items.length >= app.notes.max && !own ? `En çok ${app.notes.max} not tutulabilir.` : own ? own.text === now.text ? 'Kaydedildi' : 'Kaydediliyor…' : 'Yazmaya başlayınca kaydedilir');
+      text(state, !now ? '' : app.notes.items.length >= app.notes.max && !own ? T`En çok ${app.notes.max} not tutulabilir.` : own ? own.text === now.text ? T('Kaydedildi') : T('Kaydediliyor…') : T('Yazmaya başlayınca kaydedilir'));
     } };
 } };
 

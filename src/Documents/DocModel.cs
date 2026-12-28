@@ -127,7 +127,7 @@ static class SafeXml
         for (int n; (n = from.Read(buffer)) > 0;)
         {
             to.Write(buffer, 0, n);
-            if (to.Length > Max) throw new ConvertException("Dosya beklenenden çok büyük, güvenlik için açılmadı.");
+            if (to.Length > Max) throw new ConvertException(L.T("Dosya beklenenden çok büyük, güvenlik için açılmadı."));
         }
         return to.ToArray();
     }
