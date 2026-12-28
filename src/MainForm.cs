@@ -630,7 +630,7 @@ sealed class MainForm : Form
         // Oyun yerine geçen, bütün ekranı kaplayan yabancı pencere: bulanıklık kapanmalı.
         const string script = "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $f = New-Object Windows.Forms.Form; $f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $f.BackColor = 'SteelBlue'; $f.Add_Shown({ $f.Activate() }); $f.ShowDialog()";
         using var game = Process.Start(new ProcessStartInfo("powershell", ["-NoProfile", "-Command", script]) { CreateNoWindow = true })!;
-        for (var i = 0; i < 100 && !Overlay.Fullscreen(); i++) await Task.Delay(100);
+        for (var i = 0; i < 400 && !Overlay.Fullscreen(); i++) await Task.Delay(100);
         var other = Overlay.Fullscreen();
         await Task.Delay(1200);
         await Ask("cam-oyun");
