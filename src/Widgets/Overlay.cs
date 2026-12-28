@@ -4,6 +4,7 @@ using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using Kanko.Clip;
 using Kanko.Documents;
+using Kanko.Media;
 using Kanko.Transfer;
 
 namespace Kanko.Widgets;
@@ -49,12 +50,26 @@ abstract class Overlay : Form
         Cursor = id is null ? Cursors.Default : Cursors.Hand;
         Redraw();
     }
-    protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); Track(); }
+    protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (_slide is null) Track(); else SlideTo(e.X); }
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); if (Hover is not null) { Hover = null; Redraw(); } }
-    protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); _down = e.Button == MouseButtons.Left ? HitAt() : null; }
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        _down = e.Button == MouseButtons.Left ? HitAt() : null;
+        if (_down is null || _sliders.Find(s => s.Id == _down) is not { Id: not null } slider) return;
+        _slide = slider;
+        SlideTo(e.X);
+    }
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        if (_slide is { } slide)
+        {
+            (_slide, _down) = (null, null);
+            if (!slide.Live) slide.Set(_slideAt);
+            Redraw();
+            return;
+        }
         var id = _down;
         _down = null;
         if (e.Button != MouseButtons.Left || id is null || id != HitAt()) return;
@@ -63,6 +78,205 @@ abstract class Overlay : Form
     }
     /// <summary>Sürükleme başladı, bırakınca tıklama sayılmasın.</summary>
     protected void CancelClick() => _down = null;
+
+    // ---- Sürgüler: oynatma çubuğu ve ses ----
+    readonly List<(RectangleF Track, string Id, Action<double> Set, bool Live)> _sliders = [];
+    (RectangleF Track, string Id, Action<double> Set, bool Live)? _slide;
+    double _slideAt;
+    /// <summary>Bir sürgü tutuluyor; pencere o sırada taşınmaz, ada kapanmaz.</summary>
+    protected bool Sliding => _slide is not null;
+    void SlideTo(float x)
+    {
+        if (_slide is not { } s) return;
+        _slideAt = Math.Clamp((x - s.Track.X) / s.Track.Width, 0, 1);
+        if (s.Live) s.Set(_slideAt);
+        Redraw();
+    }
+    /// <summary>live: kaydırırken uygulanır, değilse bırakınca. set null ise yalnızca gösterir. Çizilen değeri döndürür.</summary>
+    double Slider(Graphics g, RectangleF track, string id, double value, float alpha, Action<double>? set, bool live)
+    {
+        var held = _slide?.Id == id;
+        if (held) value = _slideAt;
+        value = Math.Clamp(value, 0, 1);
+        using Brush rest = new SolidBrush(Fade(Color.FromArgb(48, 255, 255, 255), alpha)), bar = new SolidBrush(Fade(set is null ? Soft : Ink, alpha));
+        using (var p = Rounded(track, track.Height / 2)) g.FillPath(rest, p);
+        var done = track with { Width = (float)(track.Width * value) };
+        if (done.Width >= track.Height) using (var p = Rounded(done, track.Height / 2)) g.FillPath(bar, p);
+        if (set is null) return value;
+        if (held || Hover == id) { var d = S(11); g.FillEllipse(bar, track.X + done.Width - d / 2, track.Y + (track.Height - d) / 2, d, d); }
+        _sliders.Add((track, id, set, live));
+        Hits.Add((RectangleF.Inflate(track, S(5), S(8)), id, () => { }));
+        return value;
+    }
+
+    // ---- Sayfalar: bulunulan sayfanın adı, ötekiler birer nokta ----
+    protected List<PageView> Views = [];
+    /// <summary>En son bakılan sayfanın kimliği; ayarlarda durur.</summary>
+    protected abstract string? LastPage { get; set; }
+    /// <summary>En son bakılan sayfa; silinmişse ilk sayfa.</summary>
+    protected int Current => Math.Max(0, Views.FindIndex(p => p.Id == LastPage));
+    protected virtual bool CanTurn => true;
+    int _wheel;
+    long _lastTurn;
+
+    public virtual void ShowPage(int index)
+    {
+        if (index < 0 || index >= Views.Count || index == Current) return;
+        LastPage = Views[index].Id;
+        Redraw();
+    }
+
+    /// <summary>Tekerlek ya da dokunmatik yüzeyde kaydırma. Artı değer önceki sayfadır.</summary>
+    void Turn(int delta)
+    {
+        var now = Environment.TickCount64;
+        if (!CanTurn || Views.Count < 2 || now - _lastTurn < 160) return; // tek kaydırmada birkaç sayfa atlamasın
+        if (Math.Sign(delta) != Math.Sign(_wheel)) _wheel = 0;
+        _wheel += delta;
+        if (Math.Abs(_wheel) < 120) return;
+        ShowPage((Current + (_wheel < 0 ? 1 : Views.Count - 1)) % Views.Count);
+        (_wheel, _lastTurn) = (0, now);
+    }
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        if (Hover is "media-volume" or "media-mute" && Media?.Now is { Volume: { } level } n) { Media.SetVolume((n.Muted ? 0 : level) + e.Delta / 120.0 * .04); Redraw(); }
+        else Turn(e.Delta);
+    }
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x020E) { Turn(-(short)((long)m.WParam >> 16)); m.Result = 1; return; } // WM_MOUSEHWHEEL
+        base.WndProc(ref m);
+    }
+
+    const float DotStep = 19;
+    protected float DotsHeight => Views.Count > 1 ? S(33) : 0;
+    protected float DotsWidth(Graphics g)
+    {
+        if (Views.Count < 2) return 0;
+        using var f = Bold(12.5f);
+        return Views.Max(p => Measure(g, p.Name, f)) + S(16) + (Views.Count - 1) * S(DotStep) + S(20);
+    }
+    /// <summary>bottom: şeridin alt kenarı.</summary>
+    protected void DrawDots(Graphics g, float width, float bottom, float alpha)
+    {
+        if (Views.Count < 2) return;
+        using var f = Bold(12.5f);
+        float name = Measure(g, Views[Current].Name, f) + S(16), full = name + (Views.Count - 1) * S(DotStep) + S(12), height = S(25);
+        var box = new RectangleF((width - full) / 2, bottom - height, full, height);
+        using (var shape = Rounded(box, height / 2)) using (var fill = new SolidBrush(Fade(Color.FromArgb(30, 255, 255, 255), alpha))) g.FillPath(fill, shape);
+        var x = box.X + S(6);
+        for (var i = 0; i < Views.Count; i++)
+        {
+            if (i == Current) { Write(g, Views[i].Name, f, Fade(Ink, alpha), x + S(8), box.Y + (height - f.Height) / 2); x += name; continue; }
+            var index = i;
+            var id = "tab:" + Views[i].Id;
+            var d = S(Hover == id ? 9 : 7);
+            using var dot = new SolidBrush(Fade(Color.FromArgb(Hover == id ? 255 : 120, 255, 255, 255), alpha));
+            g.FillEllipse(dot, x + (S(DotStep) - d) / 2, box.Y + (height - d) / 2, d, d);
+            Hits.Add((new RectangleF(x, box.Y, S(DotStep), height), id, () => ShowPage(index)));
+            x += S(DotStep);
+        }
+    }
+
+    // ---- Medya alanı ----
+    public MediaHub? Media;
+    protected float MediaHeight => Media?.Now is null ? 84 : 136;
+
+    static string Clock(double seconds)
+    {
+        var t = TimeSpan.FromSeconds(Math.Max(0, seconds));
+        return t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes}:{t.Seconds:00}";
+    }
+
+    protected void DrawMedia(Graphics g, RectangleF r, Font f, Font small, float alpha)
+    {
+        if (Media is not { } media) return;
+        media.Touch();
+        if (media.Now is not { } now)
+        {
+            void Center(string text, Font font, Color c, float y) => Write(g, text, font, Fade(c, alpha), Math.Max(r.X, r.X + (r.Width - Measure(g, text, font)) / 2), y, r.Width);
+            Center("Şu an bir şey çalmıyor", f, Ink, r.Y + S(20));
+            Center("Spotify, YouTube ya da video açınca gelir", small, Soft, r.Y + S(43));
+            return;
+        }
+        float art = S(54), tx = r.X + art + S(13), tw = r.Right - tx;
+        var frame = new RectangleF(r.X, r.Y, art, art);
+        using (var shape = Rounded(frame, S(12)))
+        {
+            using var plate = new SolidBrush(Fade(Color.FromArgb(34, 255, 255, 255), alpha));
+            g.FillPath(plate, shape);
+            if (now.Art is { } picture)
+            {
+                // Kenarları yumuşak kalsın diye resim kırpılmaz, fırça olarak doldurulur.
+                using var fade = new ImageAttributes();
+                fade.SetColorMatrix(new ColorMatrix { Matrix33 = Math.Clamp(alpha, 0, 1) });
+                using var brush = new TextureBrush(picture, new Rectangle(0, 0, picture.Width, picture.Height), fade);
+                brush.TranslateTransform(frame.X, frame.Y);
+                brush.ScaleTransform(art / picture.Width, art / picture.Height);
+                g.FillPath(brush, shape);
+            }
+            else Icons.Draw(g, "media", Fade(Soft, alpha), r.X + art / 2 - S(11), r.Y + art / 2 - S(11), S(22));
+        }
+        using (var title = Bold(14.5f)) Write(g, now.Title, title, Fade(Ink, alpha), tx, r.Y - S(1), tw);
+        var alone = now.Artist.Length == 0;
+        if (!alone) Write(g, now.Artist, small, Fade(Soft, alpha), tx, r.Y + S(20), tw);
+        var app = now.Sources > 1 ? $"{now.App}, {now.Source}/{now.Sources}" : now.App;
+        var ay = r.Y + S(alone ? 21 : 38);
+        Write(g, app, small, Fade(now.Sources > 1 ? Hover == "media-source" ? Ink : Accent : Color.FromArgb(160, 255, 255, 255), alpha), tx, ay, tw);
+        if (now.Sources > 1) Hits.Add((new RectangleF(tx, ay - S(2), Math.Min(tw, Measure(g, app, small)), S(20)), "media-source", media.Switch));
+
+        if (now.Length > 0)
+        {
+            var part = Slider(g, new RectangleF(r.X, r.Y + S(66), r.Width, S(5)), "media-seek", now.Now / now.Length, alpha, now.CanSeek ? media.Seek : null, false);
+            var end = Clock(now.Length);
+            Write(g, Clock(part * now.Length), small, Fade(Soft, alpha), r.X, r.Y + S(76));
+            Write(g, end, small, Fade(Soft, alpha), r.Right - Measure(g, end, small), r.Y + S(76));
+        }
+
+        float cy = r.Y + S(116), x = r.X;
+        void Button(string id, float size, bool on, Action act, Action<Color, float, float> draw, bool main = false)
+        {
+            var b = new RectangleF(x, cy - size / 2, size, size);
+            if (main || on && Hover == id) { using var fill = new SolidBrush(Fade(Color.FromArgb(main ? on ? Hover == id ? 225 : 255 : 90 : 34, 255, 255, 255), alpha)); g.FillEllipse(fill, b); }
+            draw(Fade(main ? OnWhite : on ? Ink : Color.FromArgb(80, 255, 255, 255), alpha), b.X + size / 2, cy);
+            if (on) Hits.Add((b, id, act));
+            x += size + S(4);
+        }
+        void Shape(Color c, params PointF[] points) { using var b = new SolidBrush(c); using var p = new Pen(c, S(1.6f)) { LineJoin = LineJoin.Round }; g.FillPolygon(b, points); g.DrawPolygon(p, points); }
+        void Skip(Color c, float px, float py, int way)
+        {
+            float w = S(4.6f) * way, h = S(4.8f);
+            Shape(c, new(px - w, py - h), new(px - w, py + h), new(px + w * .7f, py));
+            using var pen = new Pen(c, S(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawLine(pen, px + w * 1.25f, py - h, px + w * 1.25f, py + h);
+        }
+        Button("media-previous", S(32), now.CanPrevious, media.Previous, (c, px, py) => Skip(c, px, py, -1));
+        Button("media-toggle", S(38), now.CanToggle, media.Toggle, (c, px, py) =>
+        {
+            if (!now.Runs) { Shape(c, new(px - S(4), py - S(6)), new(px - S(4), py + S(6)), new(px + S(6), py)); return; }
+            using var pen = new Pen(c, S(3.4f)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawLine(pen, px - S(3.8f), py - S(5), px - S(3.8f), py + S(5));
+            g.DrawLine(pen, px + S(3.8f), py - S(5), px + S(3.8f), py + S(5));
+        }, true);
+        Button("media-next", S(32), now.CanNext, media.Next, (c, px, py) => Skip(c, px, py, 1));
+
+        // Uygulamanın kendi sesi; bilgisayarın genel sesine dokunulmaz.
+        var known = now.Volume is not null;
+        var silent = now.Muted || now.Volume is <= 0;
+        var track = Math.Min(S(150), r.Right - x - S(46));
+        x = r.Right - track - S(40);
+        Button("media-mute", S(32), known, media.Mute, (c, px, py) =>
+        {
+            Shape(c, new(px - S(7), py - S(2.5f)), new(px - S(4), py - S(2.5f)), new(px, py - S(6)), new(px, py + S(6)), new(px - S(4), py + S(2.5f)), new(px - S(7), py + S(2.5f)));
+            using var pen = new Pen(c, S(1.6f)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            if (silent) { g.DrawLine(pen, px + S(3.5f), py - S(3), px + S(8.5f), py + S(3)); g.DrawLine(pen, px + S(3.5f), py + S(3), px + S(8.5f), py - S(3)); return; }
+            g.DrawArc(pen, px - S(2), py - S(4), S(7), S(8), -50, 100);
+            if (now.Volume > .5f) g.DrawArc(pen, px - S(3.5f), py - S(7), S(12), S(14), -50, 100);
+        });
+        if (known) Slider(g, new RectangleF(r.Right - track, cy - S(2.5f), track, S(5)), "media-volume", now.Muted ? 0 : now.Volume!.Value, alpha, media.SetVolume, true);
+        else Write(g, "Ses bulunamadı", small, Fade(Color.FromArgb(150, 255, 255, 255), alpha), r.Right - track, cy - small.Height / 2f, track);
+    }
 
     /// <summary>Tek satırlık pano kaydı. Tıklanınca panoya kopyalar.</summary>
     protected void DrawClip(Graphics g, ClipStore clips, ClipItem c, RectangleF r, Font f, float alpha)
@@ -101,8 +315,15 @@ abstract class Overlay : Form
     string? _drop;                      // bırakılırsa gideceği yer
 
     protected void AcceptFiles(ConvertDesk desk, TransferDesk send, Action pickConvert, Action pickSend) { (_desk, _send, _pickConvert, _pickSend) = (desk, send, pickConvert, pickSend); AllowDrop = true; }
-    /// <summary>Üzerine dosya getirildi. Bırakılacak alan yoksa false döner.</summary>
-    protected virtual bool FilesOver() => false;
+    /// <summary>Üzerine dosya getirildi. Açık sayfada bırakılacak alan yoksa olan ilk sayfaya geçer; hiç yoksa false döner.</summary>
+    bool FilesOver()
+    {
+        if (Views.Count == 0) return false;
+        if (Views[Current] is { Converts: true } or { Sends: true }) return true;
+        var page = Views.FindIndex(p => p.Converts || p.Sends);
+        ShowPage(page);
+        return page >= 0;
+    }
     string? DropTarget() =>
         !_files ? null
         : !_sendArea.IsEmpty && (_convertArea.IsEmpty || _sendArea.Contains(PointToClient(Cursor.Position))) ? "send"
@@ -391,6 +612,7 @@ abstract class Overlay : Form
         if (!IsHandleCreated || size.Width <= 0 || size.Height <= 0) return;
         Backdrop(at, size, radius, visible);
         _convertArea = _sendArea = RectangleF.Empty;
+        _sliders.Clear();
         nint screen = GetDC(0), dc = CreateCompatibleDC(screen);
         var info = new BitmapInfo { Size = 40, Width = size.Width, Height = -size.Height, Planes = 1, Bits = 32 };
         var dib = CreateDIBSection(screen, ref info, 0, out var bits, 0, 0);

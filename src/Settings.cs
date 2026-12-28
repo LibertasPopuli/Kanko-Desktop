@@ -3,7 +3,7 @@ using Microsoft.Win32;
 
 namespace Kanko;
 
-/// <summary>Adanın bir sayfası. Items: gösterge anahtarları ve araçlar (clip, convert, send).</summary>
+/// <summary>Adanın ya da mini pencerenin bir sayfası. Items: gösterge anahtarları ve araçlar (clip, convert, send, media).</summary>
 sealed record IslandPage(string Id, string Name, List<string> Items);
 
 /// <summary>Kullanıcı ayarları. Pil göstergesi dışında her şey kapalı başlar.</summary>
@@ -22,6 +22,7 @@ sealed class Settings
     public int? MiniY { get; set; }
     public List<string> Games { get; set; } = [];
     // Listeler başka iş parçacıklarından okunur; yerinde değiştirilmez, yenisiyle değiştirilir.
+    /// <summary>1.9 ve öncesinden kalmadır, mini pencerenin ilk sayfasına taşınır.</summary>
     public List<string> MiniItems { get; set; } = ["cpuTemp", "cpuLoad", "gpuTemp", "gpuLoad", "gpuPower", "mem", "memGb"];
     public bool Island { get; set; }
     public List<string> IslandSmall { get; set; } = ["cpuLoad", "gpuTemp"];
@@ -29,11 +30,14 @@ sealed class Settings
     /// <summary>Adanın sayfaları. IslandBig 1.4 ve öncesinden kalmadır, ilk sayfaya taşınır.</summary>
     public List<IslandPage> Pages { get; set; } = [];
     public string? LastPage { get; set; }
+    public List<IslandPage> MiniPages { get; set; } = [];
+    public string? MiniLastPage { get; set; }
     public bool Clip { get; set; }
     public bool ClipPaused { get; set; }
     public bool ClipPageAdded { get; set; }
     public bool ConvertPageAdded { get; set; }
     public bool SendPageAdded { get; set; }
+    public bool MediaPageAdded { get; set; }
     /// <summary>QR Transfer'de seçilen ağ; boşsa en olası ağ kullanılır.</summary>
     public string? TransferNet { get; set; }
     /// <summary>Boşsa Belgeler\Kanko Desktop\Dönüştürülenler.</summary>
@@ -46,7 +50,7 @@ sealed class Settings
     public Dictionary<int, string> FanNames { get; set; } = [];
 
     public string FanName(int i) => FanNames.GetValueOrDefault(i) ?? $"Fan {i + 1}";
-    public bool WantsFps => Mini && MiniItems.Contains("fps") || Island && (IslandSmall.Contains("fps") || Pages.Any(p => p.Items.Contains("fps")));
+    public bool WantsFps => Mini && MiniPages.Any(p => p.Items.Contains("fps")) || Island && (IslandSmall.Contains("fps") || Pages.Any(p => p.Items.Contains("fps")));
 
     static string File => Path.Combine(DataFolder, "settings.json");
 
@@ -77,27 +81,41 @@ sealed class Settings
             SendPageAdded = true;
             if (!Pages.Any(p => p.Items.Contains(Widgets.WidgetData.Send))) AddPage("QR Transfer", Widgets.WidgetData.Send);
         }
+        if (MiniPages.Count == 0) MiniPages = [new("mini", "Genel", MiniItems)];
+        if (!MediaPageAdded)
+        {
+            MediaPageAdded = true;
+            if (!Pages.Any(p => p.Items.Contains(Widgets.WidgetData.Media))) AddPage("Medya", Widgets.WidgetData.Media);
+            if (!MiniPages.Any(p => p.Items.Contains(Widgets.WidgetData.Media))) AddMiniPage("Medya", Widgets.WidgetData.Media);
+        }
         // 1.9: çıktılar tek klasörde toplandı. Kullanıcının kendi seçtiği klasöre dokunulmaz.
         if (string.Equals(ConvertFolder, Folders.Old, StringComparison.OrdinalIgnoreCase)) ConvertFolder = null;
         return this;
     }
 
-    public const int MaxPages = 6;
+    public const int MaxPages = 8;
     static string PageName(string name, string fallback) => name.Trim() is { Length: > 0 } n ? n[..Math.Min(16, n.Length)] : fallback;
-    public void AddPage(string name, params List<string> items)
+    static List<IslandPage> Added(List<IslandPage> list, string name, List<string> items) =>
+        list.Count < MaxPages ? [.. list, new(Guid.NewGuid().ToString("N")[..8], PageName(name, "Sayfa"), items)] : list;
+    public void AddPage(string name, params List<string> items) => Pages = Added(Pages, name, items);
+    public void AddMiniPage(string name, params List<string> items) => MiniPages = Added(MiniPages, name, items);
+    /// <summary>Sayfa hangi listedeyse onu değiştirir; kimlikler iki listede de benzersizdir.</summary>
+    void Change(string id, Func<List<IslandPage>, List<IslandPage>> by)
     {
-        if (Pages.Count < MaxPages) Pages = [.. Pages, new(Guid.NewGuid().ToString("N")[..8], PageName(name, "Sayfa"), items)];
+        if (Pages.Any(p => p.Id == id)) Pages = by(Pages);
+        else if (MiniPages.Any(p => p.Id == id)) MiniPages = by(MiniPages);
     }
-    public void RenamePage(string id, string name) => Pages = [.. Pages.Select(p => p.Id == id ? p with { Name = PageName(name, p.Name) } : p)];
-    public void RemovePage(string id) { if (Pages.Count > 1) Pages = [.. Pages.Where(p => p.Id != id)]; }
-    public void MovePage(string id, int by)
+    public void RenamePage(string id, string name) => Change(id, l => [.. l.Select(p => p.Id == id ? p with { Name = PageName(name, p.Name) } : p)]);
+    public void SetPageItems(string id, Func<List<string>, List<string>> by) => Change(id, l => [.. l.Select(p => p.Id == id ? p with { Items = by(p.Items) } : p)]);
+    public void RemovePage(string id) => Change(id, l => l.Count > 1 ? [.. l.Where(p => p.Id != id)] : l);
+    public void MovePage(string id, int by) => Change(id, l =>
     {
-        List<IslandPage> next = [.. Pages];
+        List<IslandPage> next = [.. l];
         int from = next.FindIndex(p => p.Id == id), to = from + by;
-        if (from < 0 || to < 0 || to >= next.Count) return;
+        if (to < 0 || to >= next.Count) return l;
         (next[from], next[to]) = (next[to], next[from]);
-        Pages = next;
-    }
+        return next;
+    });
 
     public void Save() => SaveJson(File, this);
 

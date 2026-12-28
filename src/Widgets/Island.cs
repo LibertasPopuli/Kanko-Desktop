@@ -4,9 +4,6 @@ using Kanko.Transfer;
 
 namespace Kanko.Widgets;
 
-/// <summary>Adanın açıkken gösterilen bir sayfası.</summary>
-record PageView(string Id, string Name, List<Cell> Cells, bool Clips, bool Converts, bool Sends);
-
 /// <summary>
 /// Ekranın üst ortasında duran, fare üzerine gelince büyüyen gösterge.
 /// Küçükken tıklamalar altındaki pencereye geçer, böylece tarayıcı sekmelerini kapatmaz.
@@ -18,13 +15,11 @@ sealed class Island : Overlay
     readonly ClipStore _clips;
     readonly System.Windows.Forms.Timer _timer = new() { Interval = 60 };
     List<Cell> _small = [];
-    List<PageView> _pages = [];
     float _open, _smallWidth;     // _open: 0 küçük, 1 büyük
     float _turn = 1;              // sayfa değişimi: 0 başladı, 1 bitti
     SizeF _turnFrom;
     bool _target, _covered;
-    long _holdUntil, _hoverSince, _leftSince, _lastTick, _lastTurn;
-    int _wheel;
+    long _holdUntil, _hoverSince, _leftSince, _lastTick;
     Rectangle _bounds, _stay;     // _stay: kısa bir sayfaya geçince fare dışarıda kalıp ada kapanmasın
     /// <summary>Otomatik testte fare olmadan büyütmek için.</summary>
     public bool ForceOpen;
@@ -42,13 +37,11 @@ sealed class Island : Overlay
     }
 
     Screen Target => Screen.AllScreens.FirstOrDefault(s => s.DeviceName == _settings.IslandScreen) ?? Screen.PrimaryScreen!;
-    /// <summary>En son bakılan sayfa; silinmişse ilk sayfa.</summary>
-    int Current => Math.Max(0, _pages.FindIndex(p => p.Id == _settings.LastPage));
 
     public void Set(List<Cell> small, List<PageView> pages, bool layoutChanged)
     {
         _small = small;
-        _pages = pages;
+        Views = pages;
         if (layoutChanged) _smallWidth = 0;
         _covered = _settings.IslandHideFullscreen && Fullscreen(Target);
         Redraw();
@@ -57,36 +50,16 @@ sealed class Island : Overlay
     /// <summary>Fare uzakta olsa da kısa süre açık tutar; dosya seçme penceresi kapanınca düğmeler görünsün.</summary>
     void Hold(int ms) => _holdUntil = Environment.TickCount64 + ms;
 
-    protected override bool FilesOver()
-    {
-        if (_pages.Count == 0) return false;
-        if (_pages[Current] is { Converts: true } or { Sends: true }) return true;
-        var page = _pages.FindIndex(p => p.Converts || p.Sends);
-        ShowPage(page);
-        return page >= 0;
-    }
+    protected override string? LastPage { get => _settings.LastPage; set { _settings.LastPage = value; _settings.Save(); } }
+    protected override bool CanTurn => _open >= .6f;
 
-    public void ShowPage(int index)
+    public override void ShowPage(int index)
     {
-        if (index < 0 || index >= _pages.Count || index == Current) return;
-        using (var g = Canvas()) _turnFrom = PageSize(g, _pages[Current]);
+        if (index < 0 || index >= Views.Count || index == Current) return;
+        using (var g = Canvas()) _turnFrom = PageSize(g, Views[Current]);
         _turn = 0;
         _stay = _stay.IsEmpty ? _bounds : Rectangle.Union(_stay, _bounds);
-        _settings.LastPage = _pages[index].Id;
-        _settings.Save();
-        Redraw();
-    }
-
-    protected override void OnMouseWheel(MouseEventArgs e)
-    {
-        base.OnMouseWheel(e);
-        var now = Environment.TickCount64;
-        if (_open < .6f || _pages.Count < 2 || now - _lastTurn < 160) return; // tek kaydırmada birkaç sayfa atlamasın
-        if (Math.Sign(e.Delta) != Math.Sign(_wheel)) _wheel = 0;
-        _wheel += e.Delta;
-        if (Math.Abs(_wheel) < 120) return;
-        ShowPage((Current + (_wheel < 0 ? 1 : _pages.Count - 1)) % _pages.Count);
-        (_wheel, _lastTurn) = (0, now);
+        base.ShowPage(index);
     }
 
     protected override void OnShown(EventArgs e)
@@ -107,7 +80,7 @@ sealed class Island : Overlay
         // Küçükken: üst kenara değen ya da göstergenin üzerinde kısa süre bekleyen fare açar.
         var zone = _bounds.Width == 0 ? new Rectangle(screen.Left + screen.Width / 2 - (int)S(110), screen.Top, (int)S(220), 2)
             : Rectangle.FromLTRB(_bounds.Left, screen.Top, _bounds.Right, _bounds.Bottom);
-        var over = !_covered && (zone.Contains(p) || _target && _stay.Contains(p) || now < _holdUntil) || ForceOpen;
+        var over = !_covered && (zone.Contains(p) || _target && _stay.Contains(p) || now < _holdUntil) || ForceOpen || Sliding;
         if (over) { _leftSince = 0; if (_hoverSince == 0) _hoverSince = now; } else { _hoverSince = 0; if (_leftSince == 0) _leftSince = now; }
         var edge = p.Y <= screen.Top + 1;
         if (!_target && over && (edge || ForceOpen || now - _hoverSince > 250)) { _target = true; ClickThrough = false; }
@@ -128,15 +101,7 @@ sealed class Island : Overlay
     float TileHeight => S(74); // aradaki boşlukla
     float Gap => S(8);
     float Pad => S(16);
-    float TabsHeight => _pages.Count > 1 ? S(40) : 0;
     Graphics Canvas() { var g = CreateGraphics(); g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit; return g; }
-
-    float TabsWidth(Graphics g)
-    {
-        if (_pages.Count < 2) return 0;
-        using var f = Plain(12.5f);
-        return _pages.Sum(p => Measure(g, p.Name, f) + S(22)) + S(16);
-    }
 
     SizeF PageSize(Graphics g, PageView page)
     {
@@ -158,8 +123,13 @@ sealed class Island : Overlay
             width = Math.Max(width, S(440));
             height += S(SendHeight(false)) + (height > 0 ? S(12) : S(4));
         }
-        if (rows == 0 && page is { Clips: false, Converts: false, Sends: false }) { width = S(300); height = TileHeight; }
-        return new(Math.Max(width, TabsWidth(g)), height + TabsHeight + S(22));
+        if (page.Media)
+        {
+            width = Math.Max(width, S(440));
+            height += S(MediaHeight) + (height > 0 ? S(12) : S(4));
+        }
+        if (page.Empty) { width = S(300); height = TileHeight; }
+        return new(Math.Max(width, DotsWidth(g) + 2 * Pad), height + DotsHeight + S(22));
     }
 
     int ClipRowCount => _settings.Clip ? Math.Clamp(Math.Max(_clips.Recent.Take(ClipRows).Count(), _clips.Pinned.Take(ClipRows).Count()), 1, ClipRows) : 1;
@@ -171,7 +141,7 @@ sealed class Island : Overlay
         float gap = S(16), smallHeight = S(32);
         float Inner(Cell c) => c.Short.Length > 0 ? S(5) : 0; // saatin önünde ad yok, boşluk da olmasın
         float need, t = Ease(_open), turn = Ease(_turn);
-        var page = _pages.Count > 0 ? _pages[Current] : new("", "", [], false, false, false);
+        var page = Views.Count > 0 ? Views[Current] : new("", "", [], []);
         SizeF big;
         using (var g = Canvas())
         {
@@ -211,41 +181,21 @@ sealed class Island : Overlay
             }
             var bigAlpha = t * 2 - 1;
             if (bigAlpha <= 0) return;
-            DrawTabs(g, size.Width, bigAlpha);
+            // Boyu değişirken içerik sayfa noktalarının üstüne taşmasın.
+            if (turn < 1) g.SetClip(new RectangleF(0, 0, size.Width, size.Height - DotsHeight - S(6)));
             DrawPage(g, page, size.Width, bigAlpha * turn);
+            g.ResetClip();
+            DrawDots(g, size.Width, size.Height - S(11), bigAlpha);
             if (t < 1 || turn < 1) Hits.Clear(); // hareket ederken yanlış yere tıklanmasın
         });
-    }
-
-    void DrawTabs(Graphics g, float width, float alpha)
-    {
-        if (_pages.Count < 2) return;
-        using Font f = Plain(12.5f);
-        var x = (width - (TabsWidth(g) - S(16))) / 2;
-        for (var i = 0; i < _pages.Count; i++)
-        {
-            var index = i;
-            var id = "tab:" + _pages[i].Id;
-            var r = new RectangleF(x, S(11), Measure(g, _pages[i].Name, f) + S(22), S(27));
-            var on = i == Current;
-            if (on || Hover == id)
-            {
-                using var shape = Rounded(r, S(13.5f));
-                using var fill = new SolidBrush(Fade(Color.FromArgb(on ? 255 : 34, 255, 255, 255), alpha));
-                g.FillPath(fill, shape);
-            }
-            Write(g, _pages[i].Name, f, Fade(on ? OnWhite : Soft, alpha), x + S(11), r.Y + (r.Height - f.Height) / 2);
-            Hits.Add((r, id, () => ShowPage(index)));
-            x += r.Width;
-        }
     }
 
     void DrawPage(Graphics g, PageView page, float width, float alpha)
     {
         using Font plain = Plain(12.5f), text = Plain(13.5f), value = Plain(21);
         using var plate = new SolidBrush(Fade(Color.FromArgb(24, 255, 255, 255), alpha));
-        var top = S(12) + TabsHeight;
-        if (page.Cells.Count == 0 && page is { Clips: false, Converts: false, Sends: false }) { Write(g, "Bu sayfa boş. Uygulamalar, Ada bölümünden bir şeyler ekle.", plain, Fade(Soft, alpha), Pad, top + S(12)); return; }
+        var top = S(14);
+        if (page.Empty) { Write(g, "Bu sayfa boş. Uygulamalar, Ada bölümünden bir şeyler ekle.", plain, Fade(Soft, alpha), Pad, top + S(12)); return; }
         var cols = Math.Clamp(page.Cells.Count, 1, Columns);
         // Pano ya da sekmeler sayfayı genişletince kutular alana yayılır.
         var tile = (width - 2 * Pad + Gap) / cols;
@@ -264,14 +214,15 @@ sealed class Island : Overlay
                 vx += Measure(g, v.Value!, f) + S(9);
             }
         }
-        var bottom = PageSize(g, page).Height - S(14);
+        var bottom = PageSize(g, page).Height - DotsHeight - S(14);
         if (page.Sends)
         {
             var box = S(SendHeight(false));
             DrawSend(g, new RectangleF(Pad, bottom - box, width - 2 * Pad, box), text, plain, alpha, false);
             bottom -= box + S(12);
         }
-        if (page.Converts) DrawConvert(g, new RectangleF(Pad, bottom - S(ConvertHeight), width - 2 * Pad, S(ConvertHeight)), text, plain, alpha);
+        if (page.Converts) { DrawConvert(g, new RectangleF(Pad, bottom - S(ConvertHeight), width - 2 * Pad, S(ConvertHeight)), text, plain, alpha); bottom -= S(ConvertHeight) + S(12); }
+        if (page.Media) DrawMedia(g, new RectangleF(Pad, bottom - S(MediaHeight), width - 2 * Pad, S(MediaHeight)), text, plain, alpha);
         if (!page.Clips) return;
         var rows = (page.Cells.Count + cols - 1) / cols;
         top += rows * TileHeight + (rows > 0 ? S(8) : 0);

@@ -9,8 +9,7 @@ sealed class MiniWindow : Overlay
 {
     readonly Settings _settings;
     readonly ClipStore _clips;
-    List<Cell> _cells = [];
-    Point _at;
+    Point _at, _shown; // _shown: ekrana sığsın diye kaydırılmış yeri
     Point? _grab;
     bool _dragging;
     float _width;
@@ -28,62 +27,68 @@ sealed class MiniWindow : Overlay
         Location = _at;
     }
 
-    public void Set(List<Cell> cells, bool layoutChanged)
+    public void Set(List<PageView> pages, bool layoutChanged)
     {
-        _cells = cells;
+        Views = pages;
         if (layoutChanged) _width = 0;
         Redraw();
     }
 
-    bool Converts => _settings.MiniItems.Contains(WidgetData.Convert);
-    bool Sends => _settings.MiniItems.Contains(WidgetData.Send);
-    protected override bool FilesOver() => Converts || Sends;
+    protected override string? LastPage { get => _settings.MiniLastPage; set { _settings.MiniLastPage = value; _settings.Save(); } }
+    public Point HitCenter(string id) { var a = Hits.Find(h => h.Id == id).Area; return PointToScreen(new Point((int)(a.X + a.Width / 2), (int)(a.Y + a.Height / 2))); }
 
     public override void Redraw()
     {
-        if (!Visible) return;
+        if (!Visible || Views.Count == 0) return;
         using var bold = Bold(15);
         using var plain = Plain(13.5f);
         using var tiny = Plain(12);
         float pad = S(16), row = S(29), gap = S(12), icon = S(16), left = pad + icon + S(9);
+        var page = Views[Current];
+        var cells = page.Cells;
         // Pano seçiliyse son üç kayıt ve ilk üç sabit altta satır olarak durur.
-        var showClips = _settings.MiniItems.Contains(WidgetData.Clip);
-        List<ClipItem> clips = showClips && _settings.Clip ? [.. _clips.Recent.Take(3), .. _clips.Pinned.Take(3)] : [];
-        var note = !showClips || clips.Count > 0 ? null : _settings.Clip ? "Pano boş" : "Pano geçmişi kapalı";
+        List<ClipItem> clips = page.Clips && _settings.Clip ? [.. _clips.Recent.Take(3), .. _clips.Pinned.Take(3)] : [];
+        var note = !page.Clips || clips.Count > 0 ? null : _settings.Clip ? "Pano boş" : "Pano geçmişi kapalı";
         var extra = Math.Max(clips.Count, note is null ? 0 : 1);
-        var tools = Converts || Sends;
-        var values = extra > 0 || tools ? _cells.Count : Math.Max(1, _cells.Count);
+        var values = page.Empty || cells.Count == 0 && !page.Tools && extra == 0 ? 1 : cells.Count;
         using (var g = CreateGraphics())
         {
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            var need = _cells.Count == 0 ? extra > 0 || tools ? 0 : Measure(g, "Değer seçilmedi", plain) : _cells.Max(c => Math.Min(S(150), Measure(g, c.Label, plain)) + c.Values.Sum(v => gap + Measure(g, v.Value!, bold)));
-            // Sayılar değiştikçe pencere titremesin: genişlik yalnızca büyür.
-            _width = Math.Max(_width, Math.Max(S(tools ? 270 : extra > 0 ? 230 : 150), need + S(4) + left - pad) + 2 * pad);
+            float Need(PageView p) => Math.Max(S(p.Tools ? 270 : p.Clips ? 230 : 150), (p.Cells.Count == 0 ? 0 : p.Cells.Max(c => Math.Min(S(150), Measure(g, c.Label, plain)) + c.Values.Sum(v => gap + Measure(g, v.Value!, bold)))) + S(4) + left - pad);
+            // Sayılar ya da sayfa değiştikçe pencere titremesin: genişlik bütün sayfalara yeter ve yalnızca büyür.
+            _width = Math.Max(_width, Math.Max(DotsWidth(g), Views.Max(Need)) + 2 * pad);
         }
         var top = values * row + (extra > 0 ? extra * row + (values > 0 ? S(9) : 0) : 0); // satırların boyu
-        float convert = Converts ? S(ConvertHeight) + S(12) : 0, send = Sends ? S(SendHeight(true)) + S(12) : 0;
-        var size = new Size((int)MathF.Ceiling(_width), (int)(top + S(18) + convert + send + (tools ? values + extra > 0 ? S(2) : S(-4) : 0)));
+        float convert = page.Converts ? S(ConvertHeight) + S(12) : 0, send = page.Sends ? S(SendHeight(true)) + S(12) : 0, media = page.Media ? S(MediaHeight) + S(12) : 0;
+        var size = new Size((int)MathF.Ceiling(_width), (int)(top + S(18) + convert + send + media + (page.Tools ? values + extra > 0 ? S(2) : S(-4) : 0) + DotsHeight));
+        // Uzun bir sayfa ekranın altından taşacaksa pencere o sayfada yukarı kayar.
+        var shown = _at;
+        if (!_dragging) shown.Y = Math.Max(Math.Min(_at.Y, Screen.FromPoint(_at).Bounds.Bottom - size.Height), Math.Min(_at.Y, Screen.FromPoint(_at).Bounds.Top));
+        _shown = shown;
         Hits.Clear();
-        Render(_at, size, S(20), true, g =>
+        Render(shown, size, S(20), true, g =>
         {
             DrawGlass(g, size, S(20));
-            if (_cells.Count == 0 && extra == 0 && !tools) Write(g, "Değer seçilmedi", plain, Soft, pad, S(12));
-            for (var i = 0; i < _cells.Count; i++)
+            DrawDots(g, size.Width, size.Height - S(9), 1);
+            if (page.Empty) Write(g, "Bu sayfa boş", plain, Soft, pad, S(12));
+            for (var i = 0; i < cells.Count; i++)
             {
                 float y = S(9) + i * row, right = size.Width - pad;
-                for (var j = _cells[i].Values.Count - 1; j >= 0; j--)
+                for (var j = cells[i].Values.Count - 1; j >= 0; j--)
                 {
-                    var v = _cells[i].Values[j];
+                    var v = cells[i].Values[j];
                     right -= Measure(g, v.Value!, bold);
                     Write(g, v.Value!, bold, LevelColor(v.Level), right, y + (row - bold.Height) / 2);
                     right -= gap;
                 }
-                Icons.Draw(g, _cells[i].Values[0].Group, Soft, pad, y + (row - icon) / 2, icon);
-                Write(g, _cells[i].Label, plain, Soft, left, y + (row - plain.Height) / 2, right - left);
+                Icons.Draw(g, cells[i].Values[0].Group, Soft, pad, y + (row - icon) / 2, icon);
+                Write(g, cells[i].Label, plain, Soft, left, y + (row - plain.Height) / 2, right - left);
             }
-            var bottom = size.Height - S(12);
-            if (Sends) { DrawSend(g, new RectangleF(pad, bottom - S(SendHeight(true)), size.Width - 2 * pad, S(SendHeight(true))), plain, tiny, 1, true); bottom -= send; }
-            if (Converts) DrawConvert(g, new RectangleF(pad, bottom - S(ConvertHeight), size.Width - 2 * pad, S(ConvertHeight)), plain, tiny, 1);
+            var bottom = size.Height - DotsHeight - S(12);
+            RectangleF Box(float height) => new(pad, bottom - S(height), size.Width - 2 * pad, S(height));
+            if (page.Sends) { DrawSend(g, Box(SendHeight(true)), plain, tiny, 1, true); bottom -= send; }
+            if (page.Converts) { DrawConvert(g, Box(ConvertHeight), plain, tiny, 1); bottom -= convert; }
+            if (page.Media) DrawMedia(g, Box(MediaHeight), plain, tiny, 1);
             if (extra == 0) return;
             top = S(9) + values * row;
             if (values > 0) { using var line = new Pen(Color.FromArgb(44, 255, 255, 255)); g.DrawLine(line, pad, top + S(4), size.Width - pad, top + S(4)); top += S(9); }
@@ -93,14 +98,18 @@ sealed class MiniWindow : Overlay
     }
 
     protected override void OnShown(EventArgs e) { base.OnShown(e); Redraw(); }
-    protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) _grab = new Point(Cursor.Position.X - _at.X, Cursor.Position.Y - _at.Y); base.OnMouseDown(e); }
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button == MouseButtons.Left && !Sliding) _grab = new Point(Cursor.Position.X - _shown.X, Cursor.Position.Y - _shown.Y);
+    }
     protected override void OnMouseMove(MouseEventArgs e)
     {
         if (_grab is { } g)
         {
             var next = new Point(Cursor.Position.X - g.X, Cursor.Position.Y - g.Y);
             // Satıra tıklarken elin titremesi sürükleme sayılmasın.
-            if (!_dragging && Math.Abs(next.X - _at.X) + Math.Abs(next.Y - _at.Y) > S(5)) { _dragging = true; CancelClick(); }
+            if (!_dragging && Math.Abs(next.X - _shown.X) + Math.Abs(next.Y - _shown.Y) > S(5)) { _dragging = true; CancelClick(); }
             if (_dragging) { _at = next; Redraw(); return; }
         }
         base.OnMouseMove(e);

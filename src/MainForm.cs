@@ -5,6 +5,7 @@ using System.Text.Json;
 using Kanko.Clip;
 using Kanko.Documents;
 using Kanko.Sensors;
+using Kanko.Media;
 using Kanko.Transfer;
 using Kanko.Widgets;
 using Microsoft.Web.WebView2.Core;
@@ -30,6 +31,7 @@ sealed class MainForm : Form
     readonly ClipStore _clips;
     readonly ConvertDesk _desk;
     readonly TransferDesk _send;
+    readonly MediaHub _media;
     // Office gibi programlar tek kopyada birkaç bildirim gönderir; son bildirimden biraz sonra bir kez okunur.
     readonly System.Windows.Forms.Timer _clipTimer = new() { Interval = 120 };
     int _clipTries;
@@ -52,6 +54,7 @@ sealed class MainForm : Form
         _clips = new(_smoke is null ? Path.Combine(Settings.DataFolder, "pano") : smoke + ".pano", OnClips);
         _desk = new(_settings, PrintPdf, OnConvert);
         _send = new(_settings, Ui, OnSend, OnArrived);
+        _media = new(() => Ui(() => { _mini?.Redraw(); _island?.Redraw(); }));
         _clipTimer.Tick += (_, _) => { _clipTimer.Stop(); if (!_clips.Capture() && ++_clipTries < 8) _clipTimer.Start(); };
         _games = new(Path.Combine(Settings.DataFolder, "reports.json"), OnGame);
         Text = "Kanko Desktop";
@@ -88,7 +91,7 @@ sealed class MainForm : Form
 
     void Begin()
     {
-        if (_smoke is not null) { _settings.FirstRun = false; _settings.SeenVersion = Version; _settings.Mini = _settings.Island = _settings.Report = true; _settings.IslandHideFullscreen = false; _settings.IslandSmall = ["cpuLoad", "mem", "fps"]; _settings.Clip = true; _settings.ClipPaused = false; _settings.Pages = [new("genel", "Genel", [.. _settings.IslandBig, "fps", "cpuClock", "memGb", "free:C:", "netUp", "time", "date"])]; _settings.ClipPageAdded = false; _settings.SendPageAdded = true; Folders.Root = Path.Combine(Path.GetDirectoryName(_smoke)!, "Kanko Desktop"); _settings.ConvertFolder = null; _settings.MiniItems = [.. _settings.MiniItems, "time", "date", "clip", "convert"]; _ = SmokeAsync(_smoke); }
+        if (_smoke is not null) { _settings.FirstRun = false; _settings.SeenVersion = Version; _settings.Mini = _settings.Island = _settings.Report = true; _settings.IslandHideFullscreen = false; _settings.IslandSmall = ["cpuLoad", "mem", "fps"]; _settings.Clip = true; _settings.ClipPaused = false; _settings.Pages = [new("genel", "Genel", [.. _settings.IslandBig, "fps", "cpuClock", "memGb", "free:C:", "netUp", "time", "date"])]; _settings.ClipPageAdded = false; _settings.SendPageAdded = true; Folders.Root = Path.Combine(Path.GetDirectoryName(_smoke)!, "Kanko Desktop"); _settings.ConvertFolder = null; _settings.MiniPages = [new("mini", "Genel", [.. _settings.MiniItems, "time", "date", "clip", "convert"])]; _ = SmokeAsync(_smoke); }
         PostApp();
         ApplySettings();
         PostReports();
@@ -133,6 +136,7 @@ sealed class MainForm : Form
         if (_clipListening) RemoveClipboardFormatListener(Handle);
         _clips.Dispose();
         _send.Dispose();
+        _media.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
         _extra.Stop();
@@ -202,7 +206,7 @@ sealed class MainForm : Form
             case "item": SetItem(message.Split(':', 4)); break;
             case "island-screen": _settings.IslandScreen = message.Split(':', 2)[1]; ApplySettings(); break;
             case "fan-name" when parts.Length == 3 && int.TryParse(parts[1], out var fan) && fan is >= 0 and < 10: SetFanName(fan, parts[2]); break;
-            case "page-add": _settings.AddPage("Yeni sayfa"); ApplySettings(); break;
+            case "page-add": if (parts[^1] == "mini") _settings.AddMiniPage("Yeni sayfa"); else _settings.AddPage("Yeni sayfa"); ApplySettings(); break;
             case "page-name" when parts.Length == 3: _settings.RenamePage(parts[1], parts[2]); ApplySettings(); break;
             case "page-move" when parts.Length == 3: _settings.MovePage(parts[1], parts[2] == "1" ? 1 : -1); ApplySettings(); break;
             case "page-remove" when parts.Length == 2: _settings.RemovePage(parts[1]); ApplySettings(); break;
@@ -282,9 +286,8 @@ sealed class MainForm : Form
             p[2] != "1" ? [.. list.Where(k => k != p[3])] : list.Contains(p[3]) || list.Count >= max ? list : [.. list, p[3]];
         switch (p[1])
         {
-            case "mini": _settings.MiniItems = Change(_settings.MiniItems, 40); break;
             case "small": _settings.IslandSmall = Change(_settings.IslandSmall, 3); break;
-            case var l when l.StartsWith("page-"): _settings.Pages = [.. _settings.Pages.Select(q => "page-" + q.Id == l ? q with { Items = Change(q.Items, 40) } : q)]; break;
+            case var l when l.StartsWith("page-"): _settings.SetPageItems(l[5..], items => Change(items, 40)); break;
         }
         ApplySettings();
     }
@@ -314,7 +317,7 @@ sealed class MainForm : Form
         ListenClipboard(_settings.Clip && !_settings.ClipPaused);
         if (_settings.Mini && _mini is null)
         {
-            _mini = new MiniWindow(_settings, _clips, _desk, _send, p => PickFiles(null, p), ShowMain, () => Set("mini", false));
+            _mini = new MiniWindow(_settings, _clips, _desk, _send, p => PickFiles(null, p), ShowMain, () => Set("mini", false)) { Media = _media };
             _mini.Show();
         }
         else if (!_settings.Mini && _mini is not null)
@@ -324,7 +327,7 @@ sealed class MainForm : Form
         }
         if (_settings.Island && _island is null)
         {
-            _island = new Island(_settings, _clips, _desk, _send, p => PickFiles(null, p), ShowMain, () => Set("island", false));
+            _island = new Island(_settings, _clips, _desk, _send, p => PickFiles(null, p), ShowMain, () => Set("island", false)) { Media = _media };
             _island.Show();
         }
         else if (!_settings.Island && _island is not null)
@@ -335,7 +338,7 @@ sealed class MainForm : Form
         _layoutChanged = true;
         if (_extraStarted) _extra.Apply(_settings.WantsFps);
         Post("settings", new { type = "settings", _settings.Tray, _settings.Mini, _settings.Report, _settings.Battery, autostart = Log.Try("Windows ile açılma", false, () => Settings.Autostart), _settings.Games,
-            _settings.MiniItems, _settings.Island, _settings.IslandSmall, _settings.Pages, Settings.MaxPages, _settings.Clip, _settings.ClipPaused, _settings.ClipDays, _settings.IslandHide, _settings.IslandHideFullscreen, fanNames = _settings.FanNames.ToDictionary(x => x.Key.ToString(), x => x.Value),
+            _settings.MiniPages, _settings.Island, _settings.IslandSmall, _settings.Pages, Settings.MaxPages, _settings.Clip, _settings.ClipPaused, _settings.ClipDays, _settings.IslandHide, _settings.IslandHideFullscreen, fanNames = _settings.FanNames.ToDictionary(x => x.Key.ToString(), x => x.Value),
             islandScreen = _settings.IslandScreen ?? Screen.PrimaryScreen?.DeviceName, screens = Screen.AllScreens.Select((s, i) => new { id = s.DeviceName, name = $"Monitör {i + 1}, {s.Bounds.Width}×{s.Bounds.Height}{(s.Primary ? ", ana" : "")}" }) });
     }
 
@@ -449,8 +452,8 @@ sealed class MainForm : Form
                 Post("sample", new { type = "sample", data = sample });
                 var catalog = WidgetData.Catalog(sample, key, _batteries, _settings.FanName);
                 PostCatalog(catalog);
-                var (mini, small) = (WidgetData.Cells(catalog, _settings.MiniItems), WidgetData.Cells(catalog, _settings.IslandSmall));
-                var pages = _settings.Pages.Select(p => new PageView(p.Id, p.Name, WidgetData.Cells(catalog, p.Items), p.Items.Contains(WidgetData.Clip), p.Items.Contains(WidgetData.Convert), p.Items.Contains(WidgetData.Send))).ToList();
+                List<PageView> Views(List<IslandPage> list) => [.. list.Select(p => new PageView(p.Id, p.Name, WidgetData.Cells(catalog, p.Items), p.Items))];
+                var (mini, small, pages) = (Views(_settings.MiniPages), WidgetData.Cells(catalog, _settings.IslandSmall), Views(_settings.Pages));
                 var changed = _layoutChanged;
                 _layoutChanged = false;
                 var now = tick;
@@ -595,7 +598,62 @@ sealed class MainForm : Form
         await Shot("pano-sayfasi.png");
         if (_island is not null) File.WriteAllText(file + ".donusum.txt", "DONUSUM: " + await ConvertTest(_island, Path.GetDirectoryName(file)!));
         if (_island is not null) { File.WriteAllText(file + ".qr.txt", "QR: " + await TransferTest(_island, Path.GetDirectoryName(file)!)); await Shot("qr-sayfasi.png"); }
+        if (_island is not null && _mini is not null) File.WriteAllText(file + ".medya.txt", "MEDYA: " + await MediaTest(_island, _mini, Path.GetDirectoryName(file)!));
         Quit();
+    }
+
+    /// <summary>Otomatik test: bu pencere bir müzik çalar gibi davranır; ada ve mini penceredeki düğmelere gerçek fareyle basılır.</summary>
+    async Task<string> MediaTest(Island island, MiniWindow mini, string folder)
+    {
+        void Save(Overlay o, string name) { o.Redraw(); o.LastFrame?.Save(Path.Combine(folder, name)); }
+        async Task Click(Point at) { Cursor.Position = at; mouse_event(0x0001, 1, 0, 0, 0); await Task.Delay(200); mouse_event(0x0002, 0, 0, 0, 0); mouse_event(0x0004, 0, 0, 0, 0); await Task.Delay(1500); }
+        _settings.Pages = [new("genel", "Genel", ["cpuLoad"]), new("m", "Medya", [WidgetData.Media]), new("d", "Dönüştür", [WidgetData.Convert])];
+        _settings.MiniPages = [new("mini", "Genel", ["time", "cpuLoad", "mem"]), new("mm", "Medya", [WidgetData.Media]), new("mp", "Pano", [WidgetData.Clip])];
+        (_settings.LastPage, _settings.MiniLastPage) = ("m", "mini");
+        ApplySettings();
+        island.ForceOpen = true;
+        await Task.Delay(2500);
+        Save(island, "ada-medya-bos.png");
+        Save(mini, "mini-sayfa.png");
+        var controls = Windows.Media.SystemMediaTransportControlsInterop.GetForWindow(Handle);
+        controls.IsEnabled = controls.IsPlayEnabled = controls.IsPauseEnabled = controls.IsNextEnabled = true;
+        var (next, sought) = (0, -1.0);
+        void Line(double at) => controls.UpdateTimelineProperties(new() { StartTime = TimeSpan.Zero, MinSeekTime = TimeSpan.Zero, Position = TimeSpan.FromSeconds(at), MaxSeekTime = TimeSpan.FromSeconds(220), EndTime = TimeSpan.FromSeconds(220) });
+        controls.ButtonPressed += (_, e) =>
+        {
+            if (e.Button == Windows.Media.SystemMediaTransportControlsButton.Next) next++;
+            else controls.PlaybackStatus = e.Button == Windows.Media.SystemMediaTransportControlsButton.Play ? Windows.Media.MediaPlaybackStatus.Playing : Windows.Media.MediaPlaybackStatus.Paused;
+        };
+        controls.PlaybackPositionChangeRequested += (_, e) => { sought = e.RequestedPlaybackPosition.TotalSeconds; Line(sought); };
+        controls.DisplayUpdater.Type = Windows.Media.MediaPlaybackType.Music;
+        controls.DisplayUpdater.MusicProperties.Title = "Örnek Şarkı, uzun adı sığmayınca kısalan";
+        controls.DisplayUpdater.MusicProperties.Artist = "Örnek Sanatçı";
+        controls.DisplayUpdater.Thumbnail = Windows.Storage.Streams.RandomAccessStreamReference.CreateFromFile(await Windows.Storage.StorageFile.GetFileFromPathAsync(Path.Combine(folder, "belge.png")));
+        controls.DisplayUpdater.Update();
+        controls.PlaybackStatus = Windows.Media.MediaPlaybackStatus.Playing;
+        Line(72);
+        for (var i = 0; i < 80 && _media.Now is not { Runs: true, Length: > 0, Art: not null }; i++) await Task.Delay(100);
+        if (_media.Now is not { } n) return "goruldu=False " + string.Join(" | ", Log.Recent);
+        var log = $"goruldu={n.Title.StartsWith("Örnek") && n.Runs && n.Length == 220 && n.Now is > 71 and < 90} kapak={n.Art is not null}";
+        Save(island, "ada-medya.png");
+        await Click(island.HitCenter("media-toggle"));
+        log += $" durdu={controls.PlaybackStatus == Windows.Media.MediaPlaybackStatus.Paused && _media.Now?.Runs == false}";
+        await Click(island.HitCenter("media-seek"));
+        log += $" sardi={sought is > 105 and < 115}";
+        // Mini pencerede yuvarlağa basınca Medya sayfası açılmalı, pencere yerinden oynamamalı.
+        var place = mini.Bounds.Location;
+        await Click(mini.HitCenter("tab:mm"));
+        log += $" sayfa={_settings.MiniLastPage == "mm"}";
+        await Click(mini.HitCenter("media-toggle"));
+        log += $" surdu={controls.PlaybackStatus == Windows.Media.MediaPlaybackStatus.Playing}";
+        await Click(mini.HitCenter("media-next"));
+        log += $" sonraki={next == 1} onceki={_media.Now?.CanPrevious == false}";
+        Save(mini, "mini-medya.png");
+        mouse_event(0x0800, 0, 0, -120, 0);
+        await Task.Delay(800);
+        log += $" tekerlek={_settings.MiniLastPage == "mp"} yerinde={mini.Bounds.Location == place}";
+        controls.IsEnabled = false;
+        return log + $" uygulama={n.App} ses={n.Volume} " + string.Join(" | ", Log.Recent);
     }
 
     /// <summary>Otomatik test: ada ve mini pencerenin arkasına renkli bir pencere koyar. Ekranın resmini uygulama değil, testi çalıştıran betik çeker.</summary>
@@ -720,7 +778,7 @@ sealed class MainForm : Form
         void Save(Overlay? o, string name) { o?.Redraw(); o?.LastFrame?.Save(Path.Combine(folder, name)); }
         var before = Firewall.Allowed();
         _settings.AddPage("QR Transfer", WidgetData.Send);
-        _settings.MiniItems = ["time", "date", "cpuLoad", WidgetData.Send];
+        _settings.MiniPages = [new("mini", "Genel", ["time", "date", "cpuLoad", WidgetData.Send]), .. _settings.MiniPages.Skip(1)];
         ApplySettings();
         island.ForceOpen = true;
         await Task.Delay(1500);

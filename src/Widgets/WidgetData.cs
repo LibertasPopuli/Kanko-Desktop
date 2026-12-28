@@ -7,10 +7,21 @@ namespace Kanko.Widgets;
 record WidgetItem(string Key, string Group, string Label, string Short, string Name, string? Value, int Level = 0, bool Sensors = false);
 record Cell(string Label, string Short, List<WidgetItem> Values);
 
+/// <summary>Adanın ya da mini pencerenin gösterilmeye hazır bir sayfası.</summary>
+record PageView(string Id, string Name, List<Cell> Cells, List<string> Items)
+{
+    public bool Clips => Items.Contains(WidgetData.Clip);
+    public bool Converts => Items.Contains(WidgetData.Convert);
+    public bool Sends => Items.Contains(WidgetData.Send);
+    public bool Media => Items.Contains(WidgetData.Media);
+    public bool Tools => Converts || Sends || Media;
+    public bool Empty => Cells.Count == 0 && !Clips && !Tools;
+}
+
 static class WidgetData
 {
     static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
-    public const string Fps = "fps", Clip = "clip", Convert = "convert", Send = "send";
+    public const string Fps = "fps", Clip = "clip", Convert = "convert", Send = "send", Media = "media";
 
     static string? F(double? v, string unit, string before = "", int digits = 0) => v is { } x && double.IsFinite(x) ? before + x.ToString("N" + digits, Tr) + unit : null;
     static int Heat(double? v, double warm, double hot) => v >= hot ? 2 : v >= warm ? 1 : 0;
@@ -33,6 +44,7 @@ static class WidgetData
             new(Clip, "tool", "Pano", "Pano", "Pano", null), // değer değil araçtır, pencereler kendisi çizer
             new(Convert, "tool", "Dönüştür", "Dönüştür", "Dönüştür", null),
             new(Send, "tool", "QR Transfer", "QR", "QR Transfer", null),
+            new(Media, "tool", "Medya", "Medya", "Medya", null),
             new("time", "time", "Saat", "", "Saat", DateTime.Now.ToString("HH:mm", Tr)), // küçük adada saat kendini anlatır, adı yazılmaz
             new("date", "date", "Tarih", "", "Tarih", DateTime.Now.ToString("d MMM ddd", Tr)),
             new(Fps, "fps", "FPS", "FPS", "FPS", F(k.Fps, "")),

@@ -37,7 +37,7 @@ jobs:
           Add-Type -AssemblyName System.Drawing, System.Windows.Forms
           $watch = [Diagnostics.Stopwatch]::StartNew()
           while (-not $p.WaitForExit(150)) {
-            if ($watch.Elapsed.TotalSeconds -gt 240) { $p.Kill(); throw 'Zaman aşımı' }
+            if ($watch.Elapsed.TotalSeconds -gt 280) { $p.Kill(); throw 'Zaman aşımı' }
             foreach ($f in Get-ChildItem test/*.cek) {
               $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
               $bmp = [Drawing.Bitmap]::new($b.Width, 330)
@@ -75,11 +75,15 @@ jobs:
           if ($qr -notmatch 'izin=True acildi=True kod=true indirdi=True geldi=True') { throw 'QR Transfer doğru çalışmıyor' }
           netsh advfirewall firewall show rule name="Kanko QR Transfer"
           foreach ($f in 'ada-qr-kapali','ada-qr','ada-qr-geldi','mini-qr','qr-sayfasi') { Show-Image $f }
+          $medya = Get-Content test/window.png.medya.txt -Raw -Encoding utf8
+          $medya
+          foreach ($f in 'ada-medya-bos','ada-medya','mini-medya','mini-sayfa') { if (Test-Path test/$f.png) { Show-Image $f } }
           foreach ($f in 'ada-birak','ada-secenek','mini-secenek','ada-hazir','belge','donustur-sayfasi') { Show-Image $f }
           foreach ($f in 'mini','ada-kucuk','ada-buyuk','ada-pano','pano-sayfasi','ana','yenilik','kilavuz','donanim','apps','island','cam','cam-oyun') { Show-Image $f }
           $cam = Get-Content test/window.png.cam.txt -Raw -Encoding utf8
           $cam
           if ($cam -notmatch 'ada=True mini=True kendisi=False oyun=True camOyunda=False') { throw 'Buzlu cam kurulamadı' }
+          if ($medya -match '=False' -or $medya -notmatch 'yerinde=True') { throw 'Medya ya da mini pencere sayfaları doğru çalışmıyor' }
           if ((Get-Item test/ada-kucuk.png).Length -lt 700) { throw 'Küçük ada boş çizildi' }
           if (Get-Process KankoPCHardware -ErrorAction SilentlyContinue) { throw 'Yardımcı süreç kapanmadı' }
       - name: FPS sayacını sabit 50 karelik bir programla dene

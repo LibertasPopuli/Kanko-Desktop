@@ -1,6 +1,6 @@
 'use strict';
 const host = window.chrome?.webview;
-const app = { version: '', inventory: null, update: { state: 'checking' }, extras: { state: 'off' }, settings: { games: [] }, widgets: [], fps: { state: 'off' }, battery: [], reports: { items: [] }, clips: [], convert: { files: [], targets: [], results: [], mb: 5 }, send: { files: [], jobs: [], results: [], code: [], nets: [] }, clipQuery: '', clipFound: null, islandTab: 'small', root: 'home', tile: null, hour: [], help: new Set(), guide: 'home', settled: false, history: [], stats: new Map(), page: 'home', view: null, shape: '' };
+const app = { version: '', inventory: null, update: { state: 'checking' }, extras: { state: 'off' }, settings: { games: [] }, widgets: [], fps: { state: 'off' }, battery: [], reports: { items: [] }, clips: [], convert: { files: [], targets: [], results: [], mb: 5 }, send: { files: [], jobs: [], results: [], code: [], nets: [] }, clipQuery: '', clipFound: null, tabs: { island: { at: 'small' }, mini: { at: '' } }, root: 'home', tile: null, hour: [], help: new Set(), guide: 'home', settled: false, history: [], stats: new Map(), page: 'home', view: null, shape: '' };
 const send = m => host?.postMessage(m);
 const A = 'var(--a)', B = 'var(--b)';
 const paths = {
@@ -153,7 +153,7 @@ const apps = {
   send: { name: 'QR Transfer', icon: 'qr', live: () => { const q = app.send, j = q.jobs[0]; return j ? `${j.incoming ? 'Telefondan geliyor' : 'Telefona gidiyor'}, ${pct(100 * j.done / Math.max(1, j.size))}` : q.on ? q.phones ? 'Telefon bağlı' : 'QR kod açık' : 'Telefonla dosya alıp gönder'; } },
   clip: { name: 'Pano', icon: 'clip', key: 'clip', label: 'Pano geçmişi', live: () => !app.settings.clip ? 'Kopyaladıklarını saklar' : app.settings.clipPaused ? 'Duraklatıldı' : app.clips.length ? app.clips.reduce((a, b) => b.time > a.time ? b : a).text.replace(/\s+/g, ' ') : 'Henüz bir şey kopyalanmadı' },
   game: { name: 'Oyun', icon: 'game', key: 'report', label: 'Oyun raporu', live: () => { const r = app.reports.items[0]; return app.reports.active ? `${app.reports.active} açık` : r ? `${r.game}, ${duration(r.seconds)}` : app.settings.report ? 'Oyun bekleniyor' : 'Oyundan sonra özet çıkarır'; } },
-  mini: { name: 'Mini pencere', icon: 'mini', key: 'mini', label: 'Mini pencere', live: () => app.settings.mini ? `${app.settings.miniItems?.length || 0} değer gösteriyor` : 'Hep üstte duran küçük gösterge' },
+  mini: { name: 'Mini pencere', icon: 'mini', key: 'mini', label: 'Mini pencere', live: () => app.settings.mini ? app.settings.miniPages?.length > 1 ? `Açık, ${app.settings.miniPages.length} sayfa` : 'Açık' : 'Hep üstte duran küçük gösterge' },
   island: { name: 'Ada', icon: 'island', key: 'island', label: 'Ada', live: () => app.settings.island ? app.settings.pages?.length > 1 ? `Açık, ${app.settings.pages.length} sayfa` : 'Açık' : 'Ekranın üstünde, fareyle büyür' },
 };
 const appOf = k => hardware.includes(k) ? 'hw' : apps[k] ? k : null;
@@ -405,7 +405,7 @@ const pages = {
   mini: { build() {
     const v = app.settings, intro = title('Hep üstte duran küçük gösterge. Sürükleyip istediğin yere, istersen ikinci monitöre koy. Çift tıklayınca Kanko açılır.');
     if (!v.mini) return { el: [intro, h('button', { class: 'btn main', id: 'mini-on', onclick: () => send('set:mini:1') }, 'Mini pencereyi aç')], set() {} };
-    return { el: [intro, h('h2', {}, 'Görünenler'), itemPicker('mini', v.miniItems), v.miniItems.includes('clip') ? h('p', { class: 'info' }, 'Son kopyaladıkların mini pencerede hep açıkta durur. Ekranını paylaşırken aklında olsun.') : null, fpsStatus(v.miniItems)], set() {} };
+    return { el: [intro, h('h2', {}, 'Görünenler'), pageTabs('mini', v)], set() {} };
   } },
   island: { build() {
     const v = app.settings, intro = title('Ekranın üst ortasında durur, fareyi götürünce büyür. Küçükken altındaki pencereye tıklamanı engellemez.');
@@ -507,26 +507,26 @@ function islandPanel(v) {
     v.screens.length > 1 ? h('label', { class: 'field' }, 'Hangi ekranda dursun', pick) : null,
     toggle('islandHide', 'Boştayken gizle', 'Fareyi ekranın üst ortasına değdirince açılır.'),
     toggle('islandHideFullscreen', 'Tam ekranda gizle', 'Oyun ya da video ekranı kaplarken görünmez. Oyunda FPS görmek istiyorsan kapat.'),
-    h('h3', {}, 'Adada görünenler'), islandTabs(v));
+    h('h3', {}, 'Adada görünenler'), pageTabs('island', v));
 }
-// Küçük hâl ve her sayfa ayrı sekmedir; seçili sekmenin içeriği altında düzenlenir.
-function islandTabs(v) {
-  if (app.pageCount && v.pages.length > app.pageCount && app.pageWanted) app.islandTab = v.pages[v.pages.length - 1].id;
-  if (v.pages.length !== app.pageCount) app.pageWanted = false;
-  app.pageCount = v.pages.length;
-  const i = v.pages.findIndex(p => p.id === app.islandTab), page = v.pages[i];
-  if (!page) app.islandTab = 'small';
-  const go = id => { app.islandTab = id; redraw(); };
-  const tab = (id, name) => h('button', { class: 'tab', id: 'tab-' + id, 'aria-pressed': String(id === app.islandTab), onclick: () => go(id) }, name);
-  const small = v.islandSmall, chosen = page ? page.items : small;
-  return h('div', {}, h('div', { class: 'tabs' }, tab('small', 'Küçükken'), h('span', { class: 'sep' }), v.pages.map(p => tab(p.id, p.name)),
-      h('button', { class: 'tab plus', id: 'page-add', disabled: v.pages.length >= v.maxPages, onclick: () => { app.pageWanted = true; send('page-add'); } }, '+ Sayfa ekle')),
+// Adanın ve mini pencerenin sayfaları: her sayfa ayrı sekmedir, seçili sekmenin içeriği altında düzenlenir. Adanın küçük hâli de bir sekmedir.
+function pageTabs(kind, v) {
+  const t = app.tabs[kind], mini = kind === 'mini', list = mini ? v.miniPages : v.pages;
+  if (t.count && list.length > t.count && t.wanted) t.at = list[list.length - 1].id;
+  if (list.length !== t.count) t.wanted = false;
+  t.count = list.length;
+  if (!list.some(p => p.id === t.at)) t.at = mini ? list[0].id : 'small';
+  const i = list.findIndex(p => p.id === t.at), page = list[i], small = v.islandSmall;
+  const tab = (id, name) => h('button', { class: 'tab', id: 'tab-' + id, 'aria-pressed': String(id === t.at), onclick: () => { t.at = id; redraw(); } }, name);
+  return h('div', {}, h('div', { class: 'tabs' }, mini ? null : [tab('small', 'Küçükken'), h('span', { class: 'sep' })], list.map(p => tab(p.id, p.name)),
+      h('button', { class: 'tab plus', id: 'page-add', disabled: list.length >= v.maxPages, onclick: () => { t.wanted = true; send('page-add:' + kind); } }, '+ Sayfa ekle')),
     page ? [h('div', { class: 'pagebar' }, h('label', {}, 'Sayfa adı', h('input', { id: 'page-name', value: page.name, maxlength: 16, spellcheck: 'false', onchange: e => send(`page-name:${page.id}:${e.target.value}`) })),
-        v.pages.length > 1 ? [h('button', { class: 'btn', id: 'page-left', disabled: i === 0, onclick: () => send(`page-move:${page.id}:-1`) }, 'Sola al'), h('button', { class: 'btn', id: 'page-right', disabled: i === v.pages.length - 1, onclick: () => send(`page-move:${page.id}:1`) }, 'Sağa al'),
+        list.length > 1 ? [h('button', { class: 'btn', id: 'page-left', disabled: i === 0, onclick: () => send(`page-move:${page.id}:-1`) }, 'Sola al'), h('button', { class: 'btn', id: 'page-right', disabled: i === list.length - 1, onclick: () => send(`page-move:${page.id}:1`) }, 'Sağa al'),
           h('button', { class: 'btn', id: 'page-del', onclick: e => confirmClick(e.target, 'Silmek için tekrar bas', () => send('page-remove:' + page.id)) }, 'Sayfayı sil')] : null),
-      h('p', { class: 'info gap' }, v.pages.length > 1 ? 'Ada açıkken fare tekerleğiyle ya da sayfa adına tıklayarak geçersin. Son baktığın sayfa hatırlanır.' : 'Birden fazla sayfan olunca fare tekerleğiyle aralarında geçersin.')]
+      h('p', { class: 'info gap' }, list.length > 1 ? `${mini ? 'Mini pencerenin' : 'Açık adanın'} üstünde fare tekerleğini çevirerek ya da alttaki yuvarlaklara tıklayarak geçersin. Son baktığın sayfa hatırlanır.` : 'Birden fazla sayfan olunca fare tekerleğiyle aralarında geçersin.')]
       : h('p', { class: 'info gap' }, `Küçükken en çok 3 değer görünür (${small.length}/3 seçili).`),
-    page ? itemPicker('page-' + page.id, page.items) : itemPicker('small', small, 3), fpsStatus(chosen));
+    page ? itemPicker('page-' + page.id, page.items) : itemPicker('small', small, 3), fpsStatus(page ? page.items : small),
+    mini && page.items.includes('clip') ? h('p', { class: 'info' }, 'Bu sayfa açıkken son kopyaladıkların ekranda görünür. Ekranını paylaşırken aklında olsun.') : null);
 }
 function gamesBox() {
   const input = h('input', { id: 'game', placeholder: 'örnek: oyun.exe', maxlength: 80, 'aria-label': 'Oyunun program adı', spellcheck: 'false' });
