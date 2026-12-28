@@ -221,7 +221,7 @@ abstract class Overlay : Form
     public abstract void Redraw();
 
     /// <summary>Oyunlar kendini üste aldığında pencere altta kalmasın.</summary>
-    public void KeepOnTop() { if (Visible) SetWindowPos(Handle, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); }
+    public void KeepOnTop() { if (Visible) { SetWindowPos(Handle, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); Redraw(); } } // yeniden çizmek camı da hemen altına alır
 
     protected bool ClickThrough
     {
@@ -257,8 +257,8 @@ abstract class Overlay : Form
     public bool Glass = true;
     /// <summary>Windows ayarlarında "Saydamlık efektleri" kapalıysa cam da kapanır.</summary>
     static bool Transparency => Log.Try("Saydamlık ayarı", true, () => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 1) is not 0);
-    bool _blurred, _transparency = Transparency;
-    (Size Size, int Radius) _region;
+    bool _blurred;
+    readonly bool _transparency = Transparency;
 
     /// <summary>Kutunun camını, ışık alan üst kenarını ve ince çerçevesini çizer.</summary>
     protected void DrawGlass(Graphics g, Size size, float radius)
@@ -274,28 +274,13 @@ abstract class Overlay : Form
         g.DrawPath(pen, shape);
     }
 
-    /// <summary>Bulanıklığı açar ya da kapatır ve kutunun yuvarlak biçimine kırpar.</summary>
-    void Backdrop(Size size, float radius, bool visible)
+    GlassPane? _pane;
+    /// <summary>Otomatik test için: cam kurulabildi mi?</summary>
+    public bool HasPane => _pane is not null;
+    void Backdrop(Point at, Size size, float radius, bool visible)
     {
-        var on = visible && Glass && _transparency;
-        var region = on ? (size, (int)(radius * 2)) : default;
-        if (region != _region)
-        {
-            _region = region;
-            SetWindowRgn(Handle, on ? CreateRoundRectRgn(0, 0, size.Width + 1, size.Height + 1, region.Item2, region.Item2) : 0, false); // bölgenin sahibi artık Windows
-        }
-        if (on == _blurred) return;
-        _blurred = on;
-        SetBlur(on ? BlurState : 0);
-    }
-
-    /// <summary>3: bulanık, 4: Windows 11'in buzlu camı.</summary>
-    public static int BlurState = 4;
-    unsafe void SetBlur(int state)
-    {
-        var accent = new AccentPolicy { State = state, Color = 0x01000000 };
-        var data = new Composition { Attribute = 19, Data = (nint)(&accent), Size = sizeof(AccentPolicy) };
-        SetWindowCompositionAttribute(Handle, ref data);
+        _blurred = visible && Glass && _transparency && (_pane ??= GlassPane.Create()) is not null;
+        if (_blurred) _pane!.Place(Handle, at, size, radius); else _pane?.Hide();
     }
 
     /// <summary>Öndeki pencere bir ekranı tümüyle kaplıyor mu? screen boşsa bütün ekranlara bakılır.</summary>
@@ -313,7 +298,7 @@ abstract class Overlay : Form
     protected unsafe void Render(Point at, Size size, float radius, bool visible, Action<Graphics> draw)
     {
         if (!IsHandleCreated || size.Width <= 0 || size.Height <= 0) return;
-        Backdrop(size, radius, visible);
+        Backdrop(at, size, radius, visible);
         nint screen = GetDC(0), dc = CreateCompatibleDC(screen);
         var info = new BitmapInfo { Size = 40, Width = size.Width, Height = -size.Height, Planes = 1, Bits = 32 };
         var dib = CreateDIBSection(screen, ref info, 0, out var bits, 0, 0);
@@ -343,14 +328,9 @@ abstract class Overlay : Form
         }
     }
 
-    protected override void Dispose(bool disposing) { if (disposing) LastFrame?.Dispose(); base.Dispose(disposing); }
+    protected override void Dispose(bool disposing) { if (disposing) { LastFrame?.Dispose(); _pane?.Dispose(); } base.Dispose(disposing); }
 
-    [StructLayout(LayoutKind.Sequential)] struct AccentPolicy { public int State, Flags; public uint Color; public int Animation; }
-    [StructLayout(LayoutKind.Sequential)] struct Composition { public int Attribute; public nint Data; public int Size; }
     [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
-    [DllImport("user32.dll")] static extern int SetWindowCompositionAttribute(nint w, ref Composition data);
-    [DllImport("user32.dll")] static extern int SetWindowRgn(nint w, nint region, bool redraw);
-    [DllImport("gdi32.dll")] static extern nint CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height);
     [DllImport("user32.dll")] static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool GetWindowRect(nint w, out Rect r);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(nint w, System.Text.StringBuilder name, int size);

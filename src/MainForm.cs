@@ -588,11 +588,8 @@ sealed class MainForm : Form
         };
         back.Height -= 60;
         back.Show();
-        foreach (var state in new[] { 3, 4 })
-        {
-            foreach (var o in new Overlay?[] { _mini, _island }) if (o is not null) { o.Glass = false; o.Redraw(); Overlay.BlurState = state; o.Glass = true; o.Redraw(); }
-            await Ask("cam-" + state);
-        }
+        await Ask("cam");
+        File.WriteAllText(Path.Combine(folder, "window.png.cam.txt"), $"CAM: ada={_island?.HasPane} mini={_mini?.HasPane} " + string.Join(" | ", Log.Recent));
         back.Bounds = Screen.PrimaryScreen.Bounds; // oyun gibi bütün ekranı kaplayınca bulanıklık kapanmalı
         back.Activate();
         await Task.Delay(1500);
