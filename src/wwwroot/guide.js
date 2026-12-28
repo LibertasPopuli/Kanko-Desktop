@@ -2,6 +2,7 @@
 // "Nasıl kullanılır" ve "Bu sürümde yeni" içerikleri.
 // Yeni sürümde: kayda değer yenilik varsa news'in başına ekle, ilgili bölümü de guide'da güncelle. Yalnızca hata düzelten sürüm buraya yazılmaz, ekran da çıkmaz.
 const news = [
+  { version: '1.15.0', items: [['Koyu görünüm', 'Karanlıkta göz yormaz. Uygulama, ada ve mini pencere birlikte koyulaşır, manzara yerinde kalır.'], ['Geceleri koyu', 'Güneş batınca kendiliğinden koyulaşır, doğunca normale döner. Açmak için Ayarlar’daki “Görünüm”e bak.']] },
   { version: '1.14.0', items: [['Notlar', 'Uygulamalar’daki yeni kutuda not tut. Yazdıkça kaydedilir, şifrelenir ve yalnızca bu bilgisayarda durur.'], ['Adada ve mini pencerede', 'Bir sayfaya “Notlar”ı ekle, notlarını oradan oku ve kopyala.'], ['Kutuları sırala', 'Uygulamalar’daki kutuları sürükleyip istediğin sıraya koy.']] },
   { version: '1.13.0', items: [['Zamanlayıcı ve hatırlatıcı', 'Uygulamalar’daki yeni kutuda geri sayım başlat ya da gün ve saat vererek hatırlatıcı kur. İstersen her gün, her hafta ya da her ay tekrarlansın.'], ['Bildirimler', 'Bildirimin sağ altta, adada ya da mini pencerede çıkmasını Ayarlar’dan seç. Birden fazlası da olur.'], ['Adada ve mini pencerede', 'Bir sayfaya “Zamanlayıcı”yı ekleyip oradan da geri sayım başlatabilirsin.']] },
   { version: '1.12.0', items: [['PDF işlemleri', 'Dönüştür’e PDF bırakınca “PDF işlemleri” düğmesi çıkar: sayfa sil, döndür, sırala, böl, birleştir, küçült; numara, “Ek-1” damgası ve şifre ekle.'], ['Resim, TIFF, Word ve UDF', 'Her dosya türünün kendi işlemleri var. Örneğin TIFF’in sayfalarını ayrı resimlere ayır ya da fotoğraftaki konum bilgisini sil.'], ['Daha sade Donanım', 'Bilgisayarında olmayan parçalar artık görünmez. Kablosuz cihaz pillerinin düğmesi Ayarlar’a taşındı.']] },
@@ -77,7 +78,7 @@ const guide = {
     go: () => app.settings.report ? ['Raporları göster', () => open('game')] : ['Oyun raporunu aç', () => send('set:report:1')], done: () => app.settings.report && 'Oyun raporu açık.' },
   settings: { name: 'Ayarlar ve güncelleme', lead: 'Uygulamanın geneliyle ilgili seçenekler sağ üstteki Ayarlar’dadır. Her aracın kendi ayarı kendi kutusunda durur.',
     scene: () => h('div', { class: 'sc-set' }, [['Tepside çalış', true], ['Windows ile birlikte aç', false]].map(([n, on]) => h('div', {}, h('span', {}, n), h('i', { class: on ? 'on' : null })))),
-    steps: ['“Tepside çalış” açıkken pencereyi kapatsan da uygulama saatin yanındaki simgede sürer. Ada, mini pencere ve Pano için bunu açman iyi olur.', 'Tamamen kapatmak için simgeye sağ tıklayıp “Çıkış”ı seç.', 'Yeni sürüm çıkınca üstte bir şerit görünür. “İndir ve yeniden başlat”a basman yeterli, ayarların ve kayıtların korunur.', 'Bir seçeneğin yanındaki “?” işareti daha uzun açıklamasını gösterir.'],
+    steps: ['“Tepside çalış” açıkken pencereyi kapatsan da uygulama saatin yanındaki simgede sürer. Ada, mini pencere ve Pano için bunu açman iyi olur.', 'Tamamen kapatmak için simgeye sağ tıklayıp “Çıkış”ı seç.', '“Görünüm”den uygulamayı koyulaştırabilirsin. “Geceleri koyu” güneş batınca kendiliğinden koyulaştırır.', 'Yeni sürüm çıkınca üstte bir şerit görünür. “İndir ve yeniden başlat”a basman yeterli, ayarların ve kayıtların korunur.', 'Bir seçeneğin yanındaki “?” işareti daha uzun açıklamasını gösterir.'],
     go: () => ['Ayarları aç', () => open('settings')] },
 };
 

@@ -52,12 +52,21 @@ const sky = (() => {
       s('path', { style: 'fill:var(--h2)', d: 'M-400 540C-250 570-150 590 0 560 200 510 360 555 560 535 800 512 1000 560 1280 530 1420 516 1540 560 1680 540V660H-400z' }),
       s('rect', { x: -400, y: 585, width: 2080, height: 215, fill: 'url(#lake)' }), glints,
       s('path', { style: 'fill:var(--ground)', d: 'M-400 800V600C-260 580-100 620 0 640c60-30 110-20 170 10 90 44 150 70 260 90 120 22 200 40 260 60z' })));
+    for (const [g, n] of [[stars, 'stars'], [clouds, 'clouds'], [moonG, 'moon'], [glints, 'glints']]) g.setAttribute('class', n);
     parts = { stars, clouds, sunG, moonG, lit, glints };
   }
-  let shown;
+  let shown, theme = 'normal';
+  // Koyu görünüm: manzara aynı kalır, ışığı kısılır; cam siyaha yaklaşır. Aynı sayılar src/Widgets/Sky.cs içinde de var.
+  const isDark = alt => theme === 'dark' || theme === 'night' && alt < -.83;
+  const dim = alt => .62 - .3 * clamp((alt + 8) / 20), night = [16, 17, 23];
+  function look(alt) {
+    const c = colors(alt); if (!isDark(alt)) return c;
+    const k = dim(alt); return c.map((v, i) => names[i] === 'glass' ? night : names[i] === 'sun' ? [214, 158, 96] : v.map(n => Math.round(n * k)));
+  }
   function update(date = new Date()) {
     if (!parts) build();
-    const now = sun(date), c = colors(now.alt), root = document.documentElement.style;
+    const now = sun(date), c = look(now.alt), root = document.documentElement.style;
+    document.documentElement.classList.toggle('dark', isDark(now.alt));
     names.forEach((n, i) => root.setProperty('--' + n, n === 'glass' ? c[i].join(' ') : hex(c[i])));
     // Sol üstteki yazının arkasına girmesin diye yay ekranın sağ yarısında kalır.
     const place = part => [560 + 560 * part, 455 - 325 * Math.sin(Math.PI * part)];
@@ -73,5 +82,5 @@ const sky = (() => {
     if (top !== shown) { shown = top; send('sky:' + top.slice(1)); } // pencerenin başlık çubuğu da aynı renge boyanır
     return now;
   }
-  return { sun, colors, update };
+  return { sun, colors, look, update, get theme() { return theme; }, set theme(t) { theme = ['dark', 'night'].includes(t) ? t : 'normal'; } };
 })();

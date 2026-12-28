@@ -12,7 +12,10 @@ namespace Kanko.Widgets;
 /// <summary>Kenarları yumuşak, saydam, hep üstte duran ve odağı hiç almayan pencere.</summary>
 abstract partial class Overlay : Form
 {
-    protected static readonly Color Ink = Color.White, Soft = Color.FromArgb(208, 255, 255, 255), Accent = Color.FromArgb(255, 196, 138);
+    protected static Color White(int alpha) => Sky.Dark ? Color.FromArgb(alpha, 214, 216, 223) : Color.FromArgb(alpha, Color.White);
+    protected static Color Ink => White(255);
+    protected static Color Soft => White(208);
+    protected static Color Accent => Sky.Dark ? Color.FromArgb(219, 168, 120) : Color.FromArgb(255, 196, 138);
     static readonly Color Warm = Color.FromArgb(255, 178, 122), Hot = Color.FromArgb(255, 157, 143);
     /// <summary>Beyaz düğmenin üstündeki yazı.</summary>
     protected static readonly Color OnWhite = Color.FromArgb(30, 42, 80);
@@ -98,7 +101,7 @@ abstract partial class Overlay : Form
         var held = _slide?.Id == id;
         if (held) value = _slideAt;
         value = Math.Clamp(value, 0, 1);
-        using Brush rest = new SolidBrush(Fade(Color.FromArgb(48, 255, 255, 255), alpha)), bar = new SolidBrush(Fade(set is null ? Soft : Ink, alpha));
+        using Brush rest = new SolidBrush(Fade(White(48), alpha)), bar = new SolidBrush(Fade(set is null ? Soft : Ink, alpha));
         using (var p = Rounded(track, track.Height / 2)) g.FillPath(rest, p);
         var done = track with { Width = (float)(track.Width * value) };
         if (done.Width >= track.Height) using (var p = Rounded(done, track.Height / 2)) g.FillPath(bar, p);
@@ -164,7 +167,7 @@ abstract partial class Overlay : Form
         using var f = Bold(12.5f);
         float name = Measure(g, Views[Current].Name, f) + S(16), full = name + (Views.Count - 1) * S(DotStep) + S(12), height = S(25);
         var box = new RectangleF((width - full) / 2, bottom - height, full, height);
-        using (var shape = Rounded(box, height / 2)) using (var fill = new SolidBrush(Fade(Color.FromArgb(30, 255, 255, 255), alpha))) g.FillPath(fill, shape);
+        using (var shape = Rounded(box, height / 2)) using (var fill = new SolidBrush(Fade(White(30), alpha))) g.FillPath(fill, shape);
         var x = box.X + S(6);
         for (var i = 0; i < Views.Count; i++)
         {
@@ -172,7 +175,7 @@ abstract partial class Overlay : Form
             var index = i;
             var id = "tab:" + Views[i].Id;
             var d = S(Hover == id ? 9 : 7);
-            using var dot = new SolidBrush(Fade(Color.FromArgb(Hover == id ? 255 : 120, 255, 255, 255), alpha));
+            using var dot = new SolidBrush(Fade(White(Hover == id ? 255 : 120), alpha));
             g.FillEllipse(dot, x + (S(DotStep) - d) / 2, box.Y + (height - d) / 2, d, d);
             Hits.Add((new RectangleF(x, box.Y, S(DotStep), height), id, () => ShowPage(index)));
             x += S(DotStep);
@@ -204,7 +207,7 @@ abstract partial class Overlay : Form
         var frame = new RectangleF(r.X, r.Y, art, art);
         using (var shape = Rounded(frame, S(12)))
         {
-            using var plate = new SolidBrush(Fade(Color.FromArgb(34, 255, 255, 255), alpha));
+            using var plate = new SolidBrush(Fade(White(34), alpha));
             g.FillPath(plate, shape);
             if (now.Art is { } picture)
             {
@@ -223,7 +226,7 @@ abstract partial class Overlay : Form
         if (!alone) Write(g, now.Artist, small, Fade(Soft, alpha), tx, r.Y + S(20), tw);
         var app = now.Sources > 1 ? $"{now.App}, {now.Source}/{now.Sources}" : now.App;
         var ay = r.Y + S(alone ? 21 : 38);
-        Write(g, app, small, Fade(now.Sources > 1 ? Hover == "media-source" ? Ink : Accent : Color.FromArgb(160, 255, 255, 255), alpha), tx, ay, tw);
+        Write(g, app, small, Fade(now.Sources > 1 ? Hover == "media-source" ? Ink : Accent : White(160), alpha), tx, ay, tw);
         if (now.Sources > 1) Hits.Add((new RectangleF(tx, ay - S(2), Math.Min(tw, Measure(g, app, small)), S(20)), "media-source", media.Switch));
 
         if (now.Length > 0)
@@ -238,8 +241,8 @@ abstract partial class Overlay : Form
         void Button(string id, float size, bool on, Action act, Action<Color, float, float> draw, bool main = false)
         {
             var b = new RectangleF(x, cy - size / 2, size, size);
-            if (main || on && Hover == id) { using var fill = new SolidBrush(Fade(Color.FromArgb(main ? on ? Hover == id ? 225 : 255 : 90 : 34, 255, 255, 255), alpha)); g.FillEllipse(fill, b); }
-            draw(Fade(main ? OnWhite : on ? Ink : Color.FromArgb(80, 255, 255, 255), alpha), b.X + size / 2, cy);
+            if (main || on && Hover == id) { using var fill = new SolidBrush(Fade(White(main ? on ? Hover == id ? 225 : 255 : 90 : 34), alpha)); g.FillEllipse(fill, b); }
+            draw(Fade(main ? OnWhite : on ? Ink : White(80), alpha), b.X + size / 2, cy);
             if (on) Hits.Add((b, id, act));
             x += size + S(4);
         }
@@ -275,7 +278,7 @@ abstract partial class Overlay : Form
             if (now.Volume > .5f) g.DrawArc(pen, px - S(3.5f), py - S(7), S(12), S(14), -50, 100);
         });
         if (known) Slider(g, new RectangleF(r.Right - track, cy - S(2.5f), track, S(5)), "media-volume", now.Muted ? 0 : now.Volume!.Value, alpha, media.SetVolume, true);
-        else Write(g, "Ses bulunamadı", small, Fade(Color.FromArgb(150, 255, 255, 255), alpha), r.Right - track, cy - small.Height / 2f, track);
+        else Write(g, "Ses bulunamadı", small, Fade(White(150), alpha), r.Right - track, cy - small.Height / 2f, track);
     }
 
     /// <summary>Tek satırlık pano kaydı. Tıklanınca panoya kopyalar.</summary>
@@ -287,7 +290,7 @@ abstract partial class Overlay : Form
         if (Hover == id)
         {
             using var shape = Rounded(r, S(7));
-            using var fill = new SolidBrush(Color.FromArgb(A(28), 255, 255, 255));
+            using var fill = new SolidBrush(White(A(28)));
             g.FillPath(fill, shape);
         }
         float x = r.X + S(8), end = r.Right - S(8);
@@ -362,7 +365,7 @@ abstract partial class Overlay : Form
     {
         var b = new RectangleF(x, y, PillWidth(g, f, label), S(27));
         using var shape = Rounded(b, S(13.5f));
-        using var fill = new SolidBrush(Fade(Color.FromArgb(main ? Hover == id ? 225 : 255 : Hover == id ? 72 : 42, 255, 255, 255), alpha));
+        using var fill = new SolidBrush(Fade(White(main ? Hover == id ? 225 : 255 : Hover == id ? 72 : 42), alpha));
         g.FillPath(fill, shape);
         Write(g, label, f, Fade(main ? OnWhite : Ink, alpha), x + S(11), y + (b.Height - f.Height) / 2);
         Hits.Add((b, id, act));
@@ -372,14 +375,14 @@ abstract partial class Overlay : Form
     void Dashed(Graphics g, RectangleF r, bool hot, bool dropping, float alpha)
     {
         using var shape = Rounded(new RectangleF(r.X + .5f, r.Y + .5f, r.Width - 1, r.Height - 1), S(16));
-        using var fill = new SolidBrush(Fade(Color.FromArgb(hot ? 34 : 12, dropping ? Accent : Color.White), alpha));
-        using var pen = new Pen(Fade(hot ? Ink : Color.FromArgb(100, 255, 255, 255), alpha), S(1.2f)) { DashStyle = DashStyle.Dash };
+        using var fill = new SolidBrush(Fade(Color.FromArgb(hot ? 34 : 12, dropping ? Accent : White(255)), alpha));
+        using var pen = new Pen(Fade(hot ? Ink : White(100), alpha), S(1.2f)) { DashStyle = DashStyle.Dash };
         g.FillPath(fill, shape);
         g.DrawPath(pen, shape);
     }
     void Progress(Graphics g, float x, float y, float width, double part, float alpha)
     {
-        using Brush track = new SolidBrush(Fade(Color.FromArgb(40, 255, 255, 255), alpha)), bar = new SolidBrush(Fade(Accent, alpha));
+        using Brush track = new SolidBrush(Fade(White(40), alpha)), bar = new SolidBrush(Fade(Accent, alpha));
         var line = new RectangleF(x, y, width, S(5));
         using (var p = Rounded(line, S(3))) g.FillPath(track, p);
         line.Width *= (float)Math.Clamp(part, .06, 1);
@@ -410,7 +413,7 @@ abstract partial class Overlay : Form
         }
         var side = S(QrSide);
         var plate = new RectangleF(stacked ? r.X + (r.Width - side) / 2 : r.X, r.Y, side, side);
-        using (var shape = Rounded(plate, S(14))) using (var white = new SolidBrush(Fade(Hover == "send-new" ? Color.FromArgb(236, 238, 246) : Color.White, alpha))) g.FillPath(white, shape);
+        using (var shape = Rounded(plate, S(14))) using (var white = new SolidBrush(Fade(Hover == "send-new" ? White(235) : White(255), alpha))) g.FillPath(white, shape);
         if (send.Matrix is { Length: > 0 } m)
         {
             // Kareler tam piksele otursun ki kamera kolay okusun.
@@ -585,10 +588,10 @@ abstract partial class Overlay : Form
         var (_, horizon, glass) = Sky.Now();
         var box = new RectangleF(.5f, .5f, size.Width - 1, size.Height - 1);
         using var shape = Rounded(box, radius);
-        var alpha = _blurred ? 176 : 238;
-        using var fill = new LinearGradientBrush(new RectangleF(0, -1, size.Width, size.Height + 2), Color.FromArgb(alpha, glass), Color.FromArgb(alpha, Sky.Mix(glass, horizon, .2)), 90f);
+        var alpha = _blurred ? Sky.Dark ? 206 : 176 : 238;
+        using var fill = new LinearGradientBrush(new RectangleF(0, -1, size.Width, size.Height + 2), Color.FromArgb(alpha, glass), Color.FromArgb(alpha, Sky.Mix(glass, horizon, Sky.Dark ? .1 : .2)), 90f);
         g.FillPath(fill, shape);
-        using var edge = new LinearGradientBrush(new RectangleF(0, -1, size.Width, size.Height + 2), Color.FromArgb(120, 255, 255, 255), Color.FromArgb(46, 255, 255, 255), 90f);
+        using var edge = new LinearGradientBrush(new RectangleF(0, -1, size.Width, size.Height + 2), White(Sky.Dark ? 58 : 120), White(Sky.Dark ? 26 : 46), 90f);
         using var pen = new Pen(edge);
         g.DrawPath(pen, shape);
     }

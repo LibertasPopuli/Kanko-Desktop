@@ -81,7 +81,7 @@ sealed class MiniWindow : Overlay
             if (notice is not null)
             {
                 var from = size.Height - DotsHeight - told;
-                using var line = new Pen(Color.FromArgb(44, 255, 255, 255));
+                using var line = new Pen(White(44));
                 g.DrawLine(line, pad, from, size.Width - pad, from);
                 DrawNotice(g, notice, new RectangleF(pad, from + S(8), size.Width - 2 * pad, told - S(18)), 1);
             }
@@ -108,7 +108,7 @@ sealed class MiniWindow : Overlay
             if (page.Notes) DrawNotes(g, new RectangleF(pad, bottom - notes + S(12), size.Width - 2 * pad, notes - S(12)), plain, tiny, 1);
             if (extra == 0) return;
             top = S(9) + values * row;
-            if (values > 0) { using var line = new Pen(Color.FromArgb(44, 255, 255, 255)); g.DrawLine(line, pad, top + S(4), size.Width - pad, top + S(4)); top += S(9); }
+            if (values > 0) { using var line = new Pen(White(44)); g.DrawLine(line, pad, top + S(4), size.Width - pad, top + S(4)); top += S(9); }
             if (note is not null) Write(g, note, plain, Soft, pad, top + (row - plain.Height) / 2);
             for (var i = 0; i < clips.Count; i++) DrawClip(g, _clips, clips[i], new RectangleF(S(6), top + i * row, size.Width - S(12), row), plain, 1);
         });

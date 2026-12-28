@@ -12,12 +12,17 @@ static class Sky
         (-14, 0x070b1f, 0x26315f, 0x141c40), (-5, 0x161d49, 0x84578a, 0x1a2048), (1, 0x2a3b74, 0xf0a48c, 0x1c2545),
         (10, 0x2a5190, 0xcfb9b6, 0x1b2e59), (24, 0x1f5ca8, 0x8fc0e4, 0x163862),
     ];
+    static string _theme = "normal";
+    /// <summary>normal, dark ya da night. Koyu görünümde gökyüzünün ışığı kısılır, cam siyaha yaklaşır.</summary>
+    public static string Theme { get => _theme; set { if (_theme != value) (_theme, _now.Minute) = (value, -1); } }
+    public static bool Dark { get { Now(); return _dark; } }
+    static bool _dark;
     static (long Minute, Color Top, Color Horizon, Color Glass) _now = (-1, default, default, default);
 
     public static (Color Top, Color Horizon, Color Glass) Now()
     {
         var minute = DateTimeOffset.Now.ToUnixTimeSeconds() / 60;
-        if (_now.Minute != minute) { var c = At(DateTimeOffset.Now); _now = (minute, c.Top, c.Horizon, c.Glass); }
+        if (_now.Minute != minute) { var c = At(DateTimeOffset.Now); _now = (minute, c.Top, c.Horizon, c.Glass); _dark = IsDark(Altitude(DateTimeOffset.Now)); }
         return (_now.Top, _now.Horizon, _now.Glass);
     }
 
@@ -28,8 +33,12 @@ static class Sky
         while (i < Looks.Length - 1 && Looks[i].At < alt) i++;
         var (a, b) = (Looks[i - 1], Looks[i]);
         var t = Math.Clamp((alt - a.At) / (b.At - a.At), 0, 1);
-        return (Mix(Rgb(a.Top), Rgb(b.Top), t), Mix(Rgb(a.Horizon), Rgb(b.Horizon), t), Mix(Rgb(a.Glass), Rgb(b.Glass), t));
+        var (top, horizon, glass) = (Mix(Rgb(a.Top), Rgb(b.Top), t), Mix(Rgb(a.Horizon), Rgb(b.Horizon), t), Mix(Rgb(a.Glass), Rgb(b.Glass), t));
+        if (!IsDark(alt)) return (top, horizon, glass);
+        var k = 1 - (.62 - .3 * Math.Clamp((alt + 8) / 20, 0, 1));
+        return (Mix(top, Color.Black, k), Mix(horizon, Color.Black, k), Color.FromArgb(16, 17, 23));
     }
+    static bool IsDark(double alt) => _theme == "dark" || _theme == "night" && alt < -.83;
 
     public static double Altitude(DateTimeOffset time)
     {

@@ -39,7 +39,7 @@ abstract partial class Overlay
             using (var ink = new SolidBrush(Fade(Ink, alpha))) using (var face = Face(n.Title, title)) g.DrawString(n.Title, face, ink, new RectangleF(r.X, r.Y, r.Width, top + S(2)), Lines);
             if (body.Length > 0)
             {
-                using var soft = new SolidBrush(Fade(Color.FromArgb(232, 255, 255, 255), alpha));
+                using var soft = new SolidBrush(Fade(White(232), alpha));
                 using var face = Face(body, f);
                 g.DrawString(body, face, soft, new RectangleF(r.X, r.Y + top + S(6), r.Width, LinesHeight(g, body, f, r.Width, NoteLines) + S(1)), Lines);
             }
@@ -54,7 +54,7 @@ abstract partial class Overlay
         {
             var id = "note:" + item.Id;
             var row = new RectangleF(r.X - S(8), y, r.Width + S(16), S(29));
-            if (Hover == id) { using var shape = Rounded(row, S(7)); using var fill = new SolidBrush(Fade(Color.FromArgb(28, 255, 255, 255), alpha)); g.FillPath(fill, shape); }
+            if (Hover == id) { using var shape = Rounded(row, S(7)); using var fill = new SolidBrush(Fade(White(28), alpha)); g.FillPath(fill, shape); }
             if (item.Pinned) { var d = S(6); using var dot = new SolidBrush(Fade(Accent, alpha)); g.FillEllipse(dot, r.X, y + (S(29) - d) / 2, d, d); }
             var tx = r.X + (item.Pinned ? S(13) : 0);
             Write(g, item.Title, f, Fade(Ink, alpha), tx, y + (S(29) - f.Height) / 2, r.Right - tx);

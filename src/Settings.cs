@@ -49,6 +49,8 @@ sealed class Settings
     public bool NotifyIsland { get; set; }
     public bool NotifyMini { get; set; }
     public bool NotifySound { get; set; }
+    /// <summary>normal, dark ya da night (güneş batınca koyu).</summary>
+    public string Theme { get; set; } = "normal";
     /// <summary>Uygulamalar sayfasındaki kutuların sırası; boşsa kendi sırası.</summary>
     public List<string> TileOrder { get; set; } = [];
     public int ClipDays { get; set; } = 7;

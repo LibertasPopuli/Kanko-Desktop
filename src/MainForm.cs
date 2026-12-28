@@ -70,6 +70,7 @@ sealed class MainForm : Form
         _games = new(Path.Combine(Settings.DataFolder, "reports.json"), OnGame);
         Text = "Kanko Desktop";
         Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "app.ico"));
+        Sky.Theme = _settings.Theme;
         BackColor = _web.DefaultBackgroundColor = Sky.Now().Top;
         AutoScaleMode = AutoScaleMode.Dpi;
         MinimumSize = new Size(900, 620);
@@ -266,6 +267,7 @@ sealed class MainForm : Form
             case "note-save" when parts.Length == 3: _notes.Save(parts[1], parts[2]); break;
             case "note-pin" when parts.Length == 3: _notes.Pin(parts[1], parts[2] == "1"); break;
             case "note-remove" when parts.Length == 2: _notes.Remove(parts[1]); break;
+            case "theme" when parts.Length == 2 && parts[1] is ("normal" or "dark" or "night"): _settings.Theme = parts[1]; ApplySettings(); break;
             case "tiles" when parts.Length == 2: _settings.TileOrder = [.. parts[1].Split(',', StringSplitOptions.RemoveEmptyEntries).Where(k => k.Length <= 20).Distinct().Take(40)]; ApplySettings(); break;
             case "timer-start" when parts.Length == 3 && double.TryParse(parts[1], System.Globalization.CultureInfo.InvariantCulture, out var seconds): _time.Start((long)(seconds * 1000), parts[2]); break;
             case "timer-pause" when parts.Length == 2: _time.Pause(parts[1]); break;
@@ -345,6 +347,7 @@ sealed class MainForm : Form
     void ApplySettings()
     {
         _settings.Save();
+        Sky.Theme = _settings.Theme;
         _tray.Visible = _settings.Tray || _hideTray > 0;
         ListenClipboard(_settings.Clip && !_settings.ClipPaused);
         if (_settings.Mini && _mini is null)
@@ -370,7 +373,7 @@ sealed class MainForm : Form
         _layoutChanged = true;
         if (!NoticePlace) _notices.DropPassing();
         if (_extraStarted) _extra.Apply(_settings.WantsFps);
-        Post("settings", new { type = "settings", _settings.TileOrder, _settings.NotifyCorner, _settings.NotifyIsland, _settings.NotifyMini, _settings.NotifySound, _settings.Tray, _settings.Mini, _settings.Report, _settings.Battery, autostart = Log.Try("Windows ile açılma", false, () => Settings.Autostart), _settings.Games,
+        Post("settings", new { type = "settings", _settings.Theme, _settings.TileOrder, _settings.NotifyCorner, _settings.NotifyIsland, _settings.NotifyMini, _settings.NotifySound, _settings.Tray, _settings.Mini, _settings.Report, _settings.Battery, autostart = Log.Try("Windows ile açılma", false, () => Settings.Autostart), _settings.Games,
             _settings.MiniPages, _settings.Island, _settings.IslandSmall, _settings.Pages, Settings.MaxPages, _settings.Clip, _settings.ClipPaused, _settings.ClipDays, _settings.IslandHide, _settings.IslandHideFullscreen, fanNames = _settings.FanNames.ToDictionary(x => x.Key.ToString(), x => x.Value),
             islandScreen = _settings.IslandScreen ?? Screen.PrimaryScreen?.DeviceName, screens = Screen.AllScreens.Select((s, i) => new { id = s.DeviceName, name = $"Monitör {i + 1}, {s.Bounds.Width}×{s.Bounds.Height}{(s.Primary ? ", ana" : "")}" }) });
     }
@@ -710,7 +713,26 @@ sealed class MainForm : Form
         if (_island is not null && _mini is not null) File.WriteAllText(file + ".zaman.txt", "ZAMAN: " + await TimeTest(_island, _mini, Path.GetDirectoryName(file)!));
         if (_island is not null && _mini is not null) File.WriteAllText(file + ".not.txt", "NOT: " + await NoteTest(_island, _mini, Path.GetDirectoryName(file)!));
         if (_island is not null && _mini is not null) File.WriteAllText(file + ".medya.txt", "MEDYA: " + await MediaTest(_island, _mini, Path.GetDirectoryName(file)!));
+        if (_island is not null && _mini is not null) File.WriteAllText(file + ".koyu.txt", "KOYU: " + await DarkTest(_island, _mini, Path.GetDirectoryName(file)!));
         Quit();
+    }
+
+    /// <summary>Otomatik test: Ayarlar'dan seçilen koyu görünüm sayfada, adada ve mini pencerede aynı anda uygulanmalı, kaydedilmeli, geri alınınca eskisi gibi olmalı.</summary>
+    async Task<string> DarkTest(Island island, MiniWindow mini, string folder)
+    {
+        async Task<string> Js(string script) => (await _web.CoreWebView2.ExecuteScriptAsync(script)).Trim('"');
+        async Task<string> Pick(string theme) { await Js($"open('settings'); document.getElementById('theme-{theme}').click()"); await Task.Delay(900); return await Js("document.documentElement.classList.contains('dark') + ' ' + document.getElementById('theme-" + theme + "').getAttribute('aria-pressed')"); }
+        static int Light(Overlay o) { o.Redraw(); using var b = new Bitmap(o.LastFrame!); long sum = 0; var n = 0; for (var y = 4; y < b.Height - 4; y += 3) for (var x = 24; x < b.Width - 24; x += 3) { var c = b.GetPixel(x, y); sum += c.R + c.G + c.B; n++; } return (int)(sum / Math.Max(1, n) / 3); }
+        // Sayfanın ve pencerelerin hesabı ayrı yazılı: iki taraf aynı rengi bulmalı.
+        async Task<bool> Same() { var s = Sky.Now(); var js = await Js("(() => { const c = sky.look(sky.sun(new Date()).alt); return c[0].concat(c[11]).join(' '); })()"); var a = js.Split(' ').Select(int.Parse).ToArray(); var b = new[] { s.Top.R, s.Top.G, s.Top.B, s.Glass.R, s.Glass.G, s.Glass.B }; return a.Length == 6 && a.Zip(b).All(p => Math.Abs(p.First - p.Second) <= 3); }
+        island.ForceOpen = true; island.ShowPage(0); await Task.Delay(1200);
+        var first = _settings.Theme; var normal = await Pick("normal"); int i0 = Light(island), m0 = Light(mini); var same0 = await Same();
+        var dark = await Pick("dark"); int i1 = Light(island), m1 = Light(mini); var same1 = await Same(); var saved = Settings.Load().Theme;
+        island.LastFrame?.Save(Path.Combine(folder, "ada-koyu.png")); mini.LastFrame?.Save(Path.Combine(folder, "mini-koyu.png"));
+        var night = await Pick("night"); var expected = Sky.Altitude(DateTimeOffset.Now) < -.83; var nightOk = Sky.Dark == expected && night == (expected ? "true true" : "false true");
+        var back = await Pick("normal");
+        var ok = first == "normal" && normal == "false true" && dark == "true true" && i1 < i0 && m1 < m0 && same0 && same1 && nightOk && back == "false true" && Math.Abs(Light(island) - i0) < 6 && !Sky.Dark;
+        return (ok ? "TAMAM" : "HATA") + $" ilk={first} normal={normal} koyu={dark} gece={night}/{expected} geri={back} ada={i0}>{i1} mini={m0}>{m1} aynirenk={same0},{same1} kayit={saved}";
     }
 
     /// <summary>Otomatik test: sayfada yazılan not adada ve mini pencerede okunmalı, kopyalanmalı, düzenlemeye açılmalı; kutu sırası kalmalı.</summary>

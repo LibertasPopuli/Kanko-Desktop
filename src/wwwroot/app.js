@@ -433,6 +433,7 @@ const pages = {
   } },
   guide: { name: 'Yardım', icon: 'help', build() { return { el: guidePage(), set() {} }; } },
   settings: { name: 'Ayarlar', icon: 'gear', build() {
+    const look = (key, name) => h('button', { class: 'tab', id: 'theme-' + key, 'aria-pressed': String((app.settings.theme || 'normal') === key), onclick: () => { app.settings.theme = key; setTheme(key); send('theme:' + key); redraw(); } }, name);
     const v = app.settings, msg = h('p', { class: 'note' }), check = h('button', { class: 'btn', id: 'update-check', onclick: () => send('check') }, 'Güncelleme denetle'), go = h('button', { class: 'btn main', onclick: () => send('install') }, 'İndir ve yeniden başlat');
     const part = (name, ...kids) => h('section', {}, h('h2', {}, name), ...kids);
     return { el: [h('div', { class: 'settings' },
@@ -440,6 +441,8 @@ const pages = {
       part('Çalışma şekli',
         toggle('tray', 'Tepside çalış', 'Pencereyi kapatınca saatin yanında çalışmaya devam eder.'),
         toggle('autostart', 'Windows ile birlikte aç', v.tray ? 'Bilgisayar açılınca tepside sessizce başlar.' : 'Bilgisayar açılınca pencere de açılır.', v.tray ? null : 'Pencere görünmeden sessizce başlaması için “Tepside çalış” seçeneğini de aç.')),
+      part('Görünüm', h('div', { class: 'looks', role: 'group', 'aria-label': 'Görünüm' }, look('normal', 'Normal'), look('dark', 'Koyu'), look('night', 'Geceleri koyu')),
+        h('p', { class: 'info under' }, { dark: 'Uygulama, ada ve mini pencere hep koyu.', night: 'Güneş batınca koyulaşır, doğunca normale döner.' }[v.theme] || 'Renkler günün saatine göre değişir.')),
       part('Kablosuz cihazlar', toggle('battery', 'Pillerini göster', 'Fare, klavye ve kulaklık gibi cihazların pilini okur, Donanım’da gösterir.', 'Bluetooth cihazların ve Logitech, Razer, SteelSeries, Corsair, HyperX, JBL gibi markaların USB alıcılı birçok modelinin pili okunur.'),
         v.battery && !app.battery.length ? h('p', { class: 'note' }, 'Şu anda bağlı kablosuz cihaz bulunamadı.') : null)),
       part('Bildirimler', ...notifyPart(v)),
@@ -668,7 +671,7 @@ function shapeOf(x) {
   if (app.page === 'apps') base.push(app.settings.clip, app.settings.report, app.settings.mini, app.settings.island, app.settings.tileOrder);
   if (app.page === 'notes') base.push(app.note?.id, !app.note && app.notes.items.length > 0);
   if (app.page === 'guide') base.push(app.settings.island, app.settings.mini, app.settings.clip, app.settings.report);
-  if (app.page === 'settings') base.push(app.settings.battery, app.battery.length, app.settings.tray, app.settings.autostart, app.settings.island, app.settings.mini, ['Corner', 'Island', 'Mini', 'Sound'].map(k => app.settings['notify' + k]));
+  if (app.page === 'settings') base.push(app.settings.battery, app.battery.length, app.settings.tray, app.settings.autostart, app.settings.theme, app.settings.island, app.settings.mini, ['Corner', 'Island', 'Mini', 'Sound'].map(k => app.settings['notify' + k]));
   if (app.page === 'timer') base.push(app.timers, canNotify(app.settings), app.settings.tray, new Date().getDate());
   if (['mini', 'island'].includes(app.page)) base.push(app.settings, app.widgets, app.fps, x.fans?.rpm.filter(Boolean).length);
   if (app.page === 'clip') base.push(app.settings.clip, app.settings.clipPaused, app.settings.tray, app.settings.clipDays);
@@ -704,7 +707,7 @@ function receive(m) {
     if (!document.hidden) draw();
   } else if (m.type === 'inventory') { app.inventory = m.devices; draw(); }
   else if (m.type === 'app') { app.version = m.version; app.seen = m.seen; app.first = m.first; if (!app.settled) { app.settled = true; welcome(); } }
-  else if (m.type === 'settings') { app.settings = m; moveFanNames(); draw(); }
+  else if (m.type === 'settings') { app.settings = m; setTheme(m.theme); moveFanNames(); draw(); }
   else if (m.type === 'widgets') { app.widgets = m.items; draw(); }
   else if (m.type === 'fps') { app.fps = m; draw(); }
   else if (m.type === 'battery') { app.battery = m.devices; draw(); }
@@ -724,6 +727,8 @@ function receive(m) {
   else if (m.type === 'extras') { app.extras = m; draw(); }
   else if (m.type === 'update') { app.update = m; banner(); if (app.page === 'settings') draw(); }
 }
+// Son görünüm burada da durur ki açılışta ayarlar gelene dek ekran parlamasın.
+function setTheme(t) { if (sky.theme === (t || 'normal')) return; sky.theme = t; localStorage.setItem('theme', sky.theme); sky.update(); }
 // 1.2 ve öncesinde fan adları tarayıcı deposundaydı; bir kez ayarlara taşınır.
 function moveFanNames() {
   for (let i = 0; i < 10; i++) {
@@ -731,7 +736,7 @@ function moveFanNames() {
     if (old) { localStorage.removeItem('fan' + i); if (!app.settings.fanNames?.[i]) send(`fan-name:${i}:${old}`); }
   }
 }
-app.remind = freshForm(); sky.update(); nav(); draw();
+sky.theme = localStorage.getItem('theme'); app.remind = freshForm(); sky.update(); nav(); draw();
 setInterval(() => { if (!document.hidden) sky.update(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { sky.update(); draw(); } });
 if (host) { host.addEventListener('message', e => receive(e.data)); send('ready'); }

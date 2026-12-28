@@ -84,6 +84,10 @@ jobs:
           $not
           foreach ($f in 'not-sayfasi','ada-notlar','ada-not','mini-notlar','mini-not','mini-not-bos') { if (Test-Path test/$f.png) { Show-Image $f } }
           if ($not -match '=False|=false' -or $not -notmatch 'sira=True') { throw 'Notlar doğru çalışmıyor' }
+          $koyu = Get-Content test/window.png.koyu.txt -Raw -Encoding utf8
+          $koyu
+          foreach ($f in 'ada-koyu','mini-koyu') { if (Test-Path test/$f.png) { Show-Image $f } }
+          if ($koyu -notmatch 'KOYU: TAMAM') { throw 'Koyu görünüm doğru çalışmıyor' }
           $medya = Get-Content test/window.png.medya.txt -Raw -Encoding utf8
           $medya
           foreach ($f in 'ada-medya-bos','ada-medya','mini-medya','mini-sayfa') { if (Test-Path test/$f.png) { Show-Image $f } }

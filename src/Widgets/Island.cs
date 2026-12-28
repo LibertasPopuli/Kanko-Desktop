@@ -227,7 +227,7 @@ sealed class Island : Overlay
     void DrawPage(Graphics g, PageView page, float width, float alpha)
     {
         using Font plain = Plain(12.5f), text = Plain(13.5f), value = Plain(21);
-        using var plate = new SolidBrush(Fade(Color.FromArgb(24, 255, 255, 255), alpha));
+        using var plate = new SolidBrush(Fade(White(24), alpha));
         var top = S(14);
         if (page.Empty) { Write(g, "Bu sayfa boş. Uygulamalar, Ada bölümünden bir şeyler ekle.", plain, Fade(Soft, alpha), Pad, top + S(12)); return; }
         var cols = Math.Clamp(page.Cells.Count, 1, Columns);
