@@ -425,7 +425,7 @@ const pages = {
   mini: { build() {
     const v = app.settings, intro = title(T('Hep üstte duran küçük gösterge. Sürükleyip istediğin yere, istersen ikinci monitöre koy. Çift tıklayınca Kanko açılır.'));
     if (!v.mini) return { el: [intro, h('button', { class: 'btn main', id: 'mini-on', onclick: () => send('set:mini:1') }, T('Mini pencereyi aç'))], set() {} };
-    return { el: [intro, h('h2', {}, T('Görünenler')), pageTabs('mini', v)], set() {} };
+    return { el: [intro, clearSlider('mini', v), h('h2', {}, T('Görünenler')), pageTabs('mini', v)], set() {} };
   } },
   island: { build() {
     const v = app.settings, intro = title(T('Ekranın üst ortasında durur, fareyi götürünce büyür. Küçükken altındaki pencereye tıklamanı engellemez.'));
@@ -529,12 +529,20 @@ function fpsStatus(...lists) {
   const line = state === 'on' ? T('FPS okunuyor. Oyun öndeyken görünür; Vulkan ve OpenGL oyunlarında çıkmayabilir.') : state === 'starting' ? T('FPS için yönetici izni bekleniyor…') : message || T('FPS başlatılıyor…');
   return h('div', { class: 'fpsline' }, h('p', { class: 'info', role: 'status' }, line), message ? h('button', { class: 'btn', onclick: () => send('fps-retry') }, T('Tekrar dene')) : null);
 }
+/** Adanın ve mini pencerenin kendi saydamlığı: kaydırırken hemen görünür, bırakınca kaydedilir. */
+function clearSlider(kind, v) {
+  const key = kind + 'Clear', value = h('b', {}, pct(v[key]));
+  return h('label', { class: 'field clear' }, h('span', {}, T('Saydamlık'), h('small', {}, T('Yazılar zor okunursa azalt.'))),
+    h('span', { class: 'slide' }, h('input', { type: 'range', id: kind + '-clear', min: 0, max: 100, step: 5, value: v[key], style: `--at:${v[key]}%`,
+      oninput: e => { v[key] = +e.target.value; e.target.style.setProperty('--at', v[key] + '%'); text(value, pct(v[key])); send(`clear:${kind}:${v[key]}`); }, onchange: () => send('clear-save') }), value));
+}
 function islandPanel(v) {
   const pick = h('select', { id: 'screen', onchange: e => send('island-screen:' + e.target.value) }, v.screens.map(q => h('option', { value: q.id, selected: q.id === v.islandScreen }, q.name)));
   return h('div', { class: 'panel' },
     v.screens.length > 1 ? h('label', { class: 'field' }, T('Hangi ekranda dursun'), pick) : null,
     toggle('islandHide', T('Boştayken gizle'), T('Fareyi ekranın üst ortasına değdirince açılır.')),
     toggle('islandHideFullscreen', T('Tam ekranda gizle'), T('Oyun ya da video ekranı kaplarken görünmez. Oyunda FPS görmek istiyorsan kapat.')),
+    clearSlider('island', v),
     h('h3', {}, T('Adada görünenler')), pageTabs('island', v));
 }
 // Adanın ve mini pencerenin sayfaları: her sayfa ayrı sekmedir, seçili sekmenin içeriği altında düzenlenir. Adanın küçük hâli de bir sekmedir.
@@ -551,7 +559,7 @@ function pageTabs(kind, v) {
     page ? [h('div', { class: 'pagebar' }, h('label', {}, T('Sayfa adı'), h('input', { id: 'page-name', value: page.name, maxlength: 16, spellcheck: 'false', onchange: e => send(`page-name:${page.id}:${e.target.value}`) })),
         list.length > 1 ? [h('button', { class: 'btn', id: 'page-left', disabled: i === 0, onclick: () => send(`page-move:${page.id}:-1`) }, T('Sola al')), h('button', { class: 'btn', id: 'page-right', disabled: i === list.length - 1, onclick: () => send(`page-move:${page.id}:1`) }, T('Sağa al')),
           h('button', { class: 'btn', id: 'page-del', onclick: e => confirmClick(e.target, T('Silmek için tekrar bas'), () => send('page-remove:' + page.id)) }, T('Sayfayı sil'))] : null),
-      h('p', { class: 'info gap' }, list.length > 1 ? T`${mini ? T('Mini pencerenin') : T('Açık adanın')} üstünde fare tekerleğini çevirerek ya da alttaki yuvarlaklara tıklayarak geçersin. Son baktığın sayfa hatırlanır.` : T('Birden fazla sayfan olunca fare tekerleğiyle aralarında geçersin.'))]
+      h('p', { class: 'info gap' }, list.length > 1 ? T`${mini ? T('Mini pencerenin') : T('Açık adanın')} üstünde fare tekerleğini çevirerek ya da üstteki yuvarlaklara tıklayarak geçersin. Son baktığın sayfa hatırlanır.` : T('Birden fazla sayfan olunca fare tekerleğiyle aralarında geçersin.'))]
       : h('p', { class: 'info gap' }, T`Küçükken en çok 3 değer görünür (${small.length}/3 seçili).`),
     page ? itemPicker('page-' + page.id, page.items) : itemPicker('small', small, 3), fpsStatus(page ? page.items : small),
     mini && page.items.includes('clip') ? h('p', { class: 'info' }, T('Bu sayfa açıkken son kopyaladıkların ekranda görünür. Ekranını paylaşırken aklında olsun.')) : null);

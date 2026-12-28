@@ -37,6 +37,9 @@ sealed class Settings
     public string? LastPage { get; set; }
     public List<IslandPage> MiniPages { get; set; } = [];
     public string? MiniLastPage { get; set; }
+    /// <summary>Saydamlık, yüzde. 30 camın 1.16'daki hâlidir; 0 dolgun, 100 en saydam.</summary>
+    public int MiniClear { get; set; } = 30;
+    public int IslandClear { get; set; } = 30;
     public bool Clip { get; set; }
     public bool ClipPaused { get; set; }
     /// <summary>QR Transfer'de seçilen ağ; boşsa en olası ağ kullanılır.</summary>

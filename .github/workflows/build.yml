@@ -39,7 +39,7 @@ jobs:
           Add-Type -AssemblyName System.Drawing, System.Windows.Forms
           $watch = [Diagnostics.Stopwatch]::StartNew()
           while (-not $p.WaitForExit(150)) {
-            if ($watch.Elapsed.TotalSeconds -gt 350) { $p.Kill(); throw 'Zaman aşımı' }
+            if ($watch.Elapsed.TotalSeconds -gt 420) { $p.Kill(); throw 'Zaman aşımı' }
             foreach ($f in Get-ChildItem test/*.cek) {
               $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
               $bmp = [Drawing.Bitmap]::new($b.Width, 330)
@@ -90,6 +90,10 @@ jobs:
           $koyu
           foreach ($f in 'ada-koyu','mini-koyu') { if (Test-Path test/$f.png) { Show-Image $f } }
           if ($koyu -notmatch 'KOYU: TAMAM') { throw 'Koyu görünüm doğru çalışmıyor' }
+          $ust = Get-Content test/window.png.ust.txt -Raw -Encoding utf8
+          $ust
+          foreach ($f in 'saydam-30','saydam-80-100','saydam-0-60') { if (Test-Path test/$f.png) { Show-Image $f } }
+          if ($ust -notmatch 'UST: TAMAM') { throw 'Sayfa yuvarlakları ya da saydamlık doğru çalışmıyor' }
           $dil = Get-Content test/window.png.dil.txt -Raw -Encoding utf8
           $dil
           foreach ($f in 'ada-en','mini-en','ayarlar-en') { if (Test-Path test/$f.png) { Show-Image $f } }

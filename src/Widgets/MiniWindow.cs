@@ -12,6 +12,7 @@ sealed class MiniWindow : Overlay
     Point _at, _shown; // _shown: ekrana sığsın diye kaydırılmış yeri
     Point? _grab;
     bool _dragging;
+    Size _size;
     float _width;
 
     public MiniWindow(Settings settings, ClipStore clips, ConvertDesk desk, TransferDesk send, Action<bool> pick, Action openMain, Action close) : base(openMain, close, "Mini pencere")
@@ -35,6 +36,7 @@ sealed class MiniWindow : Overlay
         Redraw();
     }
 
+    protected override int Clear => _settings.MiniClear;
     protected override bool TakesNotices => _settings.NotifyMini;
     protected override string? LastPage { get => _settings.MiniLastPage; set { _settings.MiniLastPage = value; _settings.Save(); } }
     public Point HitCenter(string id) { var a = Hits.Find(h => h.Id == id).Area; return PointToScreen(new Point((int)(a.X + a.Width / 2), (int)(a.Y + a.Height / 2))); }
@@ -71,24 +73,27 @@ sealed class MiniWindow : Overlay
         // Uzun bir sayfa ekranın altından taşacaksa pencere o sayfada yukarı kayar.
         var shown = _at;
         if (!_dragging) shown.Y = Math.Max(Math.Min(_at.Y, Screen.FromPoint(_at).Bounds.Bottom - size.Height), Math.Min(_at.Y, Screen.FromPoint(_at).Bounds.Top));
-        _shown = shown;
+        // Yukarı kaymışken fare üstündeyse kısa sayfaya geçince geri inmez, yuvarlaklar farenin altında kalır.
+        if (!_dragging && shown.X == _shown.X && _shown.Y < shown.Y && new Rectangle(_shown, _size).Contains(Cursor.Position)) shown.Y = _shown.Y;
+        (_shown, _size) = (shown, size);
         Hits.Clear();
         Render(shown, size, S(20), true, g =>
         {
             DrawGlass(g, size, S(20));
-            DrawDots(g, size.Width, size.Height - S(9), 1);
+            DrawDots(g, size.Width, S(9), 1);
+            var head = DotsHeight;
             // Bildirim sayfanın altına eklenir, üstündeki değerler yerinden oynamaz.
             if (notice is not null)
             {
-                var from = size.Height - DotsHeight - told;
+                var from = size.Height - told;
                 using var line = new Pen(White(44));
                 g.DrawLine(line, pad, from, size.Width - pad, from);
                 DrawNotice(g, notice, new RectangleF(pad, from + S(8), size.Width - 2 * pad, told - S(18)), 1);
             }
-            if (page.Empty) Write(g, L.T("Bu sayfa boş"), plain, Soft, pad, S(12));
+            if (page.Empty) Write(g, L.T("Bu sayfa boş"), plain, Soft, pad, head + S(12));
             for (var i = 0; i < cells.Count; i++)
             {
-                float y = S(9) + i * row, right = size.Width - pad;
+                float y = head + S(9) + i * row, right = size.Width - pad;
                 for (var j = cells[i].Values.Count - 1; j >= 0; j--)
                 {
                     var v = cells[i].Values[j];
@@ -99,7 +104,7 @@ sealed class MiniWindow : Overlay
                 Icons.Draw(g, cells[i].Values[0].Group, Soft, pad, y + (row - icon) / 2, icon);
                 Write(g, cells[i].Label, plain, Soft, left, y + (row - plain.Height) / 2, right - left);
             }
-            var bottom = size.Height - DotsHeight - S(12) - told;
+            var bottom = size.Height - S(12) - told;
             RectangleF Box(float height) => new(pad, bottom - S(height), size.Width - 2 * pad, S(height));
             if (page.Sends) { DrawSend(g, Box(SendHeight(true)), plain, tiny, 1, true); bottom -= send; }
             if (page.Converts) { DrawConvert(g, Box(ConvertHeight), plain, tiny, 1); bottom -= convert; }
@@ -107,7 +112,7 @@ sealed class MiniWindow : Overlay
             if (page.Timer) { DrawTimer(g, Box(TimerHeight), plain, tiny, 1); bottom -= timer; }
             if (page.Notes) DrawNotes(g, new RectangleF(pad, bottom - notes + S(12), size.Width - 2 * pad, notes - S(12)), plain, tiny, 1);
             if (extra == 0) return;
-            top = S(9) + values * row;
+            top = head + S(9) + values * row;
             if (values > 0) { using var line = new Pen(White(44)); g.DrawLine(line, pad, top + S(4), size.Width - pad, top + S(4)); top += S(9); }
             if (note is not null) Write(g, note, plain, Soft, pad, top + (row - plain.Height) / 2);
             for (var i = 0; i < clips.Count; i++) DrawClip(g, _clips, clips[i], new RectangleF(S(6), top + i * row, size.Width - S(12), row), plain, 1);

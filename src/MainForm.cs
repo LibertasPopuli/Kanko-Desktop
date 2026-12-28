@@ -292,6 +292,12 @@ sealed class MainForm : Form
             case "note-save" when parts.Length == 3: _notes.Save(parts[1], parts[2]); break;
             case "note-pin" when parts.Length == 3: _notes.Pin(parts[1], parts[2] == "1"); break;
             case "note-remove" when parts.Length == 2: _notes.Remove(parts[1]); break;
+            // Kaydırırken yalnızca pencere yenilenir, bırakınca kaydedilir.
+            case "clear" when parts.Length == 3 && int.TryParse(parts[2], out var clear):
+                clear = Math.Clamp(clear, 0, 100);
+                if (parts[1] == "mini") { _settings.MiniClear = clear; _mini?.Redraw(); } else { _settings.IslandClear = clear; _island?.Preview(); }
+                break;
+            case "clear-save": ApplySettings(); break;
             case "language" when parts.Length == 2 && parts[1] is ("tr" or "en"): SetLanguage(parts[1]); break;
             case "theme" when parts.Length == 2 && parts[1] is ("normal" or "dark" or "night"): _settings.Theme = parts[1]; ApplySettings(); break;
             case "tiles" when parts.Length == 2: _settings.TileOrder = [.. parts[1].Split(',', StringSplitOptions.RemoveEmptyEntries).Where(k => k.Length <= 20).Distinct().Take(40)]; ApplySettings(); break;
@@ -400,8 +406,8 @@ sealed class MainForm : Form
         if (!NoticePlace) _notices.DropPassing();
         if (_extraStarted) _extra.Apply(_settings.WantsFps);
         Post("settings", new { type = "settings", _settings.Theme, _settings.TileOrder, _settings.NotifyCorner, _settings.NotifyIsland, _settings.NotifyMini, _settings.NotifySound, _settings.Tray, _settings.Mini, _settings.Report, _settings.Battery, autostart = Log.Try("Windows ile açılma", false, () => Settings.Autostart), _settings.Games,
-            _settings.MiniPages, _settings.Island, _settings.IslandSmall, _settings.Pages, Settings.MaxPages, _settings.Clip, _settings.ClipPaused, _settings.ClipDays, _settings.IslandHide, _settings.IslandHideFullscreen, fanNames = _settings.FanNames.ToDictionary(x => x.Key.ToString(), x => x.Value),
-            islandScreen = _settings.IslandScreen ?? Screen.PrimaryScreen?.DeviceName, screens = Screen.AllScreens.Select((s, i) => new { id = s.DeviceName, name = L.F($"Monitör {i + 1}, {s.Bounds.Width}×{s.Bounds.Height}{(s.Primary ? ", ana" : "")}") }) });
+            _settings.MiniPages, _settings.Island, _settings.IslandSmall, _settings.Pages, Settings.MaxPages, _settings.Clip, _settings.ClipPaused, _settings.ClipDays, _settings.IslandHide, _settings.IslandHideFullscreen, _settings.IslandClear, _settings.MiniClear, fanNames = _settings.FanNames.ToDictionary(x => x.Key.ToString(), x => x.Value),
+            islandScreen = _settings.IslandScreen ?? Screen.PrimaryScreen?.DeviceName, screens = Screen.AllScreens.Select((s, i) => new { id = s.DeviceName, name = L.F($"Monitör {i + 1}, {s.Bounds.Width}×{s.Bounds.Height}{(s.Primary ? L.T(", ana") : "")}") }) });
     }
 
     void ListenClipboard(bool on)
@@ -740,6 +746,7 @@ sealed class MainForm : Form
         if (_island is not null && _mini is not null) File.WriteAllText(file + ".not.txt", "NOT: " + await NoteTest(_island, _mini, Path.GetDirectoryName(file)!));
         if (_island is not null && _mini is not null) File.WriteAllText(file + ".medya.txt", "MEDYA: " + await MediaTest(_island, _mini, Path.GetDirectoryName(file)!));
         if (_island is not null && _mini is not null) File.WriteAllText(file + ".koyu.txt", "KOYU: " + await DarkTest(_island, _mini, Path.GetDirectoryName(file)!));
+        if (_island is not null && _mini is not null) File.WriteAllText(file + ".ust.txt", "UST: " + await TopTest(_island, _mini, Path.GetDirectoryName(file)!));
         File.WriteAllText(file + ".dil.txt", "DIL: " + await LangTest(Path.GetDirectoryName(file)!));
         Quit();
     }
@@ -760,6 +767,59 @@ sealed class MainForm : Form
         var back = await Pick("normal");
         var ok = first == "normal" && normal == "false true" && dark == "true true" && i1 < i0 && m1 < m0 && same0 && same1 && nightOk && back == "false true" && Math.Abs(Light(island) - i0) < 6 && !Sky.Dark;
         return (ok ? "TAMAM" : "HATA") + $" ilk={first} normal={normal} koyu={dark} gece={night}/{expected} geri={back} ada={i0}>{i1} mini={m0}>{m1} aynirenk={same0},{same1} kayit={saved}";
+    }
+
+    /// <summary>Otomatik test: sayfa yuvarlakları sayfanın boyu değişse de aynı yerde durmalı; saydamlık çubuğu yalnızca kendi penceresini değiştirmeli ve kaydedilmeli.</summary>
+    async Task<string> TopTest(Island island, MiniWindow mini, string folder)
+    {
+        async Task<string> Js(string script) => (await _web.CoreWebView2.ExecuteScriptAsync(script)).Trim('"');
+        List<IslandPage> Set(string k) => [new(k + "1", "Genel", ["time"]), new(k + "2", "Zamanlayıcı uzun", ["cpuLoad", "memLoad", "date", WidgetData.Timer]), new(k + "3", "Pano", [WidgetData.Clip, WidgetData.Send])];
+        (_settings.Pages, _settings.MiniPages, _settings.LastPage, _settings.MiniLastPage) = (Set("a"), Set("m"), "a1", "m1");
+        ApplySettings();
+        island.ForceOpen = true;
+        await Task.Delay(1800);
+        // Aynı yuvarlağın yeri: 1. ve 2. sayfadayken 3. sayfanın yuvarlağı, 2. ve 3. sayfadayken 1. sayfanınki.
+        async Task<bool> Still(Overlay o, Func<string, Point> center, string k)
+        {
+            var spots = new List<(Point First, Point Last, int Height)>();
+            for (var i = 0; i < 3; i++) { o.ShowPage(i); await Task.Delay(1200); spots.Add((center($"tab:{k}1"), center($"tab:{k}3"), o.LastFrame!.Height)); }
+            static bool Near(Point a, Point b) => Math.Abs(a.X - b.X) <= 2 && Math.Abs(a.Y - b.Y) <= 1;
+            return Near(spots[0].Last, spots[1].Last) && Near(spots[1].First, spots[2].First) && spots.Select(s => s.Height).Distinct().Count() == 3 && spots[0].Last.Y < o.Top + 60;
+        }
+        Cursor.Position = new Point(5, Screen.PrimaryScreen!.Bounds.Bottom - 5);
+        var adaStill = await Still(island, island.HitCenter, "a");
+        var miniStill = await Still(mini, mini.HitCenter, "m");
+        static int Alpha(Overlay o) { o.Redraw(); using var b = new Bitmap(o.LastFrame!); long sum = 0; var n = 0; for (var y = 6; y < b.Height - 6; y += 3) for (var x = 24; x < b.Width - 24; x += 3) { sum += b.GetPixel(x, y).A; n++; } return (int)(sum / n); }
+        async Task Slide(string page, string kind, int value) { await Js($"open('{page}'); (() => {{ const e = document.getElementById('{kind}-clear'); e.value = {value}; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); }})()"); await Task.Delay(700); }
+        island.ShowPage(1); mini.ShowPage(1);
+        await Task.Delay(900);
+        using var back = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = Screen.PrimaryScreen.Bounds, TopMost = true, BackColor = Color.White };
+        back.Paint += (_, e) => { for (var y = 0; y < back.Height; y += 22) e.Graphics.DrawString("Beyaz bir belge üzerinde siyah yazılar, ada ve mini pencere arkasını ne kadar gösteriyor. Beyaz bir belge üzerinde siyah yazılar.", Font, Brushes.Black, 20, y); };
+        back.Height -= 60;
+        async Task Shoot(string name)
+        {
+            back.Show(); mini.KeepOnTop(); island.KeepOnTop();
+            await Task.Delay(700);
+            var flag = Path.Combine(folder, name + ".cek");
+            File.WriteAllText(flag, "");
+            for (var i = 0; i < 40 && File.Exists(flag); i++) await Task.Delay(100);
+            back.Hide();
+        }
+        int a0 = Alpha(island), m0 = Alpha(mini);
+        await Shoot("saydam-30");
+        await Slide("island", "island", 80);
+        int a1 = Alpha(island), m1 = Alpha(mini);
+        await Slide("mini", "mini", 100);
+        int a2 = Alpha(island), m2 = Alpha(mini);
+        await Shoot("saydam-80-100");
+        var saved = Settings.Load() is { IslandClear: 80, MiniClear: 100 };
+        await Slide("island", "island", 0); await Slide("mini", "mini", 60);
+        int a3 = Alpha(island), m3 = Alpha(mini);
+        await Shoot("saydam-0-60");
+        await Slide("island", "island", 30); await Slide("mini", "mini", 30);
+        var back30 = Math.Abs(Alpha(island) - a0) <= 2 && Math.Abs(Alpha(mini) - m0) <= 2;
+        var ok = adaStill && miniStill && a1 < a0 - 40 && Math.Abs(m1 - m0) <= 2 && Math.Abs(a2 - a1) <= 2 && m2 < m0 - 60 && saved && a3 > 245 && m3 < m0 && m3 > m2 && back30;
+        return (ok ? "TAMAM" : "HATA") + $" adaSabit={adaStill} miniSabit={miniStill} ada={a0}>{a1}>{a2}>{a3} mini={m0}>{m1}>{m2}>{m3} kayit={saved} geri={back30}";
     }
 
     /// <summary>Otomatik test: Ayarlar'dan İngilizce seçilince sayfa, ada, mini pencere, tepsi ve telefon sayfası değişmeli; ayarlar ve kullanıcının adları kalmalı, Türkçeye dönülebilmeli.</summary>

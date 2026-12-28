@@ -160,18 +160,20 @@ abstract partial class Overlay : Form
         using var f = Bold(12.5f);
         return Views.Max(p => Measure(g, p.Name, f)) + S(16) + (Views.Count - 1) * S(DotStep) + S(20);
     }
-    /// <summary>bottom: şeridin alt kenarı.</summary>
-    protected void DrawDots(Graphics g, float width, float bottom, float alpha)
+    /// <summary>
+    /// Şerit üsttedir ve eni sabittir: sayfaların boyu farklı olsa da yuvarlaklar farenin altından kaçmaz. top: şeridin üst kenarı.
+    /// </summary>
+    protected void DrawDots(Graphics g, float width, float top, float alpha)
     {
         if (Views.Count < 2) return;
         using var f = Bold(12.5f);
-        float name = Measure(g, Views[Current].Name, f) + S(16), full = name + (Views.Count - 1) * S(DotStep) + S(12), height = S(25);
-        var box = new RectangleF((width - full) / 2, bottom - height, full, height);
+        float name = Views.Max(p => Measure(g, p.Name, f)) + S(16), full = name + (Views.Count - 1) * S(DotStep) + S(12), height = S(25);
+        var box = new RectangleF((width - full) / 2, top, full, height);
         using (var shape = Rounded(box, height / 2)) using (var fill = new SolidBrush(Fade(White(30), alpha))) g.FillPath(fill, shape);
         var x = box.X + S(6);
         for (var i = 0; i < Views.Count; i++)
         {
-            if (i == Current) { Write(g, Views[i].Name, f, Fade(Ink, alpha), x + S(8), box.Y + (height - f.Height) / 2); x += name; continue; }
+            if (i == Current) { Write(g, Views[i].Name, f, Fade(Ink, alpha), x + (name - Measure(g, Views[i].Name, f)) / 2, box.Y + (height - f.Height) / 2); x += name; continue; }
             var index = i;
             var id = "tab:" + Views[i].Id;
             var d = S(Hover == id ? 9 : 7);
@@ -561,6 +563,11 @@ abstract partial class Overlay : Form
     {
         using var b = new SolidBrush(c);
         using var other = Covered(text) ? null : new Font("Segoe UI", f.Size, f.Unit);
+        if (_shade > 0 && c.GetBrightness() > .5f)
+        {
+            using var dark = new SolidBrush(Color.FromArgb((int)(c.A * _shade * .42f), 6, 12, 32));
+            foreach (var (dx, dy) in new[] { (0f, 1f), (1f, 0f), (-1f, 0f), (0f, -1f) }) g.DrawString(text, other ?? f, dark, new RectangleF(x + dx, y + dy, width, f.Height * 1.4f), Format);
+        }
         g.DrawString(text, other ?? f, b, new RectangleF(x, y, width, f.Height * 1.4f), Format);
     }
 
@@ -582,13 +589,20 @@ abstract partial class Overlay : Form
     bool _blurred;
     readonly bool _transparency = Transparency;
 
+    /// <summary>Kullanıcının seçtiği saydamlık, yüzde.</summary>
+    protected abstract int Clear { get; }
+    /// <summary>Cam saydamlaştıkça açık renkli yazının arkasına düşen gölge; beyaz bir pencerenin üstünde de okunsun. Pencereler aynı iş parçacığında sırayla çizilir.</summary>
+    static float _shade;
+
     /// <summary>Kutunun camını, ışık alan üst kenarını ve ince çerçevesini çizer.</summary>
     protected void DrawGlass(Graphics g, Size size, float radius)
     {
         var (_, horizon, glass) = Sky.Now();
         var box = new RectangleF(.5f, .5f, size.Width - 1, size.Height - 1);
         using var shape = Rounded(box, radius);
-        var alpha = _blurred ? Sky.Dark ? 206 : 176 : 238;
+        double usual = _blurred ? Sky.Dark ? 206 : 176 : 238, clear = Math.Clamp(Clear, 0, 100);
+        var alpha = (int)Math.Round(clear <= 30 ? 255 + (usual - 255) * clear / 30 : usual + (26 - usual) * (clear - 30) / 70);
+        _shade = (float)Math.Clamp((usual - alpha) / (usual - 26), 0, 1);
         using var fill = new LinearGradientBrush(new RectangleF(0, -1, size.Width, size.Height + 2), Color.FromArgb(alpha, glass), Color.FromArgb(alpha, Sky.Mix(glass, horizon, Sky.Dark ? .1 : .2)), 90f);
         g.FillPath(fill, shape);
         using var edge = new LinearGradientBrush(new RectangleF(0, -1, size.Width, size.Height + 2), White(Sky.Dark ? 58 : 120), White(Sky.Dark ? 26 : 46), 90f);

@@ -2,6 +2,7 @@
 // "Nasıl kullanılır" ve "Bu sürümde yeni" içerikleri.
 // Yeni sürümde: kayda değer yenilik varsa news'in başına ekle, ilgili bölümü de guide'da güncelle. Yalnızca hata düzelten sürüm buraya yazılmaz, ekran da çıkmaz.
 const news = [
+  { version: '1.17.0', items: [[T('Sayfa yuvarlakları üstte'), T('Adada ve mini pencerede sayfa değiştirme yeri artık üstte ve sabit. Sayfa uzayıp kısalsa da fareyi oynatman gerekmez.')], [T('Saydamlık'), T('Ada ve Mini pencere kutularındaki çubukla her birinin saydamlığını ayrı ayarla.')]] },
   { version: '1.16.0', items: [[T('İngilizce'), T('Uygulama artık İngilizce de kullanılabilir. Ada, mini pencere, bildirimler ve telefonda açılan sayfa da birlikte değişir.')], [T('Dili değiştir'), T('Ayarlar’daki “Dil / Language” bölümünden istediğin an değiştir. Yazdığın notlar ve verdiğin adlar aynı kalır.')]] },
   { version: '1.15.0', items: [['Koyu görünüm', 'Karanlıkta göz yormaz. Uygulama, ada ve mini pencere birlikte koyulaşır, manzara yerinde kalır.'], ['Geceleri koyu', 'Güneş batınca kendiliğinden koyulaşır, doğunca normale döner. Açmak için Ayarlar’daki “Görünüm”e bak.']] },
   { version: '1.14.0', items: [['Notlar', 'Uygulamalar’daki yeni kutuda not tut. Yazdıkça kaydedilir, şifrelenir ve yalnızca bu bilgisayarda durur.'], ['Adada ve mini pencerede', 'Bir sayfaya “Notlar”ı ekle, notlarını oradan oku ve kopyala.'], ['Kutuları sırala', 'Uygulamalar’daki kutuları sürükleyip istediğin sıraya koy.']] },
@@ -16,7 +17,7 @@ const news = [
   { version: '1.5.0', items: [['Kanko Pano', 'Kopyaladıklarını saklar, arar ve sabitler.'], ['Sayfalı ada', 'Adaya kendi sayfalarını ekleyebilirsin.']] },
 ];
 
-const sceneIsland = (at, body) => h('div', { class: 'isl' }, body, h('div', { class: 'isl-tabs' }, [T('Genel'), T('Pano'), T('Dönüştür'), T('Medya')].map((n, i) => i === at ? h('span', {}, n) : h('i'))));
+const sceneIsland = (at, body) => h('div', { class: 'isl' }, h('div', { class: 'isl-tabs' }, [T('Genel'), T('Pano'), T('Dönüştür'), T('Medya')].map((n, i) => i === at ? h('span', {}, n) : h('i'))), body);
 const sceneValues = list => h('div', { class: 'isl-values' }, list.map(([k, v]) => h('div', {}, h('small', {}, k), h('b', {}, v))));
 const guide = {
   home: { name: T('Genel bakış'), lead: T('Uygulamayı açınca gördüğün ekran. Bilgisayarın durumunu bir bakışta gösterir.'),
@@ -35,12 +36,12 @@ const guide = {
     go: () => [T('Donanımı aç'), () => open('hw')] },
   island: { name: T('Ada'), lead: T('Ekranın üst ortasında duran küçük gösterge. Fareyi götürünce büyür.'),
     scene: () => sceneIsland(0, sceneValues([[T('İşlemci'), '54°'], [T('Ekran kartı'), '47°'], [T('Bellek'), T('%48')]])),
-    steps: [T('Fareyi ekranın üst ortasına götür, ada açılır.'), T('Altta bulunduğun sayfanın adı yazar, yanındaki yuvarlaklar öteki sayfalardır. Geçmek için fare tekerleğini çevir ya da bir yuvarlağa tıkla. En son baktığın sayfa hatırlanır.'), T('Pano’yu eklediysen bir satırına tıklayınca kopyalanır.'), T('Dönüştür ya da QR Transfer’i eklediysen dosyayı adaya sürükleyip bırakabilirsin.'), T('Neyin görüneceğini ve sayfaları Uygulamalar’daki Ada kutusundan seçersin.')],
+    steps: [T('Fareyi ekranın üst ortasına götür, ada açılır.'), T('Üstte bulunduğun sayfanın adı yazar, yanındaki yuvarlaklar öteki sayfalardır. Geçmek için fare tekerleğini çevir ya da bir yuvarlağa tıkla. En son baktığın sayfa hatırlanır.'), T('Pano’yu eklediysen bir satırına tıklayınca kopyalanır.'), T('Dönüştür ya da QR Transfer’i eklediysen dosyayı adaya sürükleyip bırakabilirsin.'), T('Neyin görüneceğini ve sayfaları Uygulamalar’daki Ada kutusundan seçersin.'), T('Ne kadar saydam olacağını aynı kutudaki “Saydamlık” çubuğuyla ayarla.')],
     notes: [T('Küçükken altındaki pencereye tıklamanı engellemez.'), T('Tam ekran oyun ve videoda gizlenir. Oyunda FPS görmek istersen “Tam ekranda gizle” seçeneğini kapat.'), T('Dosya sürüklerken Windows 11’in kendi paylaşım çubuğu adanın üstüne gelebilir. Windows ayarlarından kapatabilirsin.')],
     go: () => app.settings.island ? [T('Ada ayarlarını aç'), () => open('island')] : [T('Adayı aç ve dene'), () => send('set:island:1')], done: () => app.settings.island && T('Ada açık. Fareyi ekranın üst ortasına götür.') },
   mini: { name: T('Mini pencere'), lead: T('Seçtiğin değerleri hep üstte gösteren küçük pencere.'),
     scene: () => h('div', { class: 'sc-mini' }, [[T('İşlemci'), T('54°  %24')], [T('Ekran kartı'), T('47°  %12')], [T('Bellek'), T('%48')]].map(([k, v]) => h('div', {}, h('span', {}, k), h('b', {}, v)))),
-    steps: [T('Fareyle sürükleyip istediğin yere, istersen ikinci monitöre koy. Yeri hatırlanır.'), T('Sayfa değiştirmek için üstünde fare tekerleğini çevir ya da alttaki yuvarlaklardan birine tıkla.'), T('Çift tıklayınca Kanko’nun ana penceresi açılır.'), T('Sağ tıklayıp kapatabilirsin.'), T('Sayfaları ve görünecekleri Uygulamalar’daki Mini pencere kutusundan seçersin. Saat, tarih, Pano, Dönüştür, QR Transfer ve Medya da eklenebilir.')],
+    steps: [T('Fareyle sürükleyip istediğin yere, istersen ikinci monitöre koy. Yeri hatırlanır.'), T('Sayfa değiştirmek için üstünde fare tekerleğini çevir ya da üstteki yuvarlaklardan birine tıkla.'), T('Çift tıklayınca Kanko’nun ana penceresi açılır.'), T('Sağ tıklayıp kapatabilirsin.'), T('Sayfaları ve görünecekleri Uygulamalar’daki Mini pencere kutusundan seçersin. Saat, tarih, Pano, Dönüştür, QR Transfer ve Medya da eklenebilir.'), T('Ne kadar saydam olacağını aynı kutudaki “Saydamlık” çubuğuyla ayarla.')],
     go: () => app.settings.mini ? [T('Mini pencere ayarlarını aç'), () => open('mini')] : [T('Mini pencereyi aç ve dene'), () => send('set:mini:1')], done: () => app.settings.mini && T('Mini pencere açık. Sürükleyip istediğin yere koy.') },
   media: { name: T('Medya'), lead: T('Bilgisayarda çalan müziği ya da videoyu adadan ve mini pencereden yönetirsin.'),
     scene: () => h('div', { class: 'sc-media' }, h('b', {}, T('Örnek Şarkı')), h('span', {}, T('Örnek Sanatçı')), h('span', { class: 'bar' }, h('i')), h('div', {}, h('small', {}, '1:12'), h('small', {}, '3:40'))),

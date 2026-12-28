@@ -54,6 +54,9 @@ sealed class Island : Overlay
     void Hold(int ms) => _holdUntil = Environment.TickCount64 + ms;
 
     protected override string? LastPage { get => _settings.LastPage; set { _settings.LastPage = value; _settings.Save(); } }
+    protected override int Clear => _settings.IslandClear;
+    /// <summary>Saydamlık ayarlanırken görünecek bir şey kalsın: küçük hâli gizliyse ada açılır.</summary>
+    public void Preview() { if (Tiny) Hold(1500); Redraw(); }
     protected override bool TakesNotices => _settings.NotifyIsland;
     protected override bool CanTurn => _open >= .6f && _notice is null;
 
@@ -215,11 +218,11 @@ sealed class Island : Overlay
             var bigAlpha = t * 2 - 1;
             if (bigAlpha <= 0) return;
             // Boyu değişirken içerik sayfa noktalarının üstüne taşmasın.
-            if (turn < 1) g.SetClip(new RectangleF(0, 0, size.Width, size.Height - (_notice is null ? DotsHeight : 0) - S(6)));
+            if (turn < 1) g.SetClip(RectangleF.FromLTRB(0, _notice is null ? DotsHeight + S(4) : 0, size.Width, size.Height - S(6)));
             if (_notice is { } n) DrawNotice(g, n, new RectangleF(Pad + S(4), S(16), size.Width - 2 * Pad - S(8), size.Height - 2 * S(16)), t < 1 || turn < 1 ? Math.Min(.99f, bigAlpha * turn) : 1);
             else DrawPage(g, page, size.Width, bigAlpha * turn);
             g.ResetClip();
-            if (_notice is null) DrawDots(g, size.Width, size.Height - S(11), bigAlpha);
+            if (_notice is null) DrawDots(g, size.Width, S(11), bigAlpha);
             if (t < 1 || turn < 1) Hits.Clear(); // hareket ederken yanlış yere tıklanmasın
         });
     }
@@ -228,7 +231,7 @@ sealed class Island : Overlay
     {
         using Font plain = Plain(12.5f), text = Plain(13.5f), value = Plain(21);
         using var plate = new SolidBrush(Fade(White(24), alpha));
-        var top = S(14);
+        var top = DotsHeight + S(14);
         if (page.Empty) { Write(g, L.T("Bu sayfa boş. Uygulamalar, Ada bölümünden bir şeyler ekle."), plain, Fade(Soft, alpha), Pad, top + S(12)); return; }
         var cols = Math.Clamp(page.Cells.Count, 1, Columns);
         // Pano ya da sekmeler sayfayı genişletince kutular alana yayılır.
@@ -248,7 +251,7 @@ sealed class Island : Overlay
                 vx += Measure(g, v.Value!, f) + S(9);
             }
         }
-        var bottom = PageSize(g, page).Height - DotsHeight - S(14);
+        var bottom = PageSize(g, page).Height - S(14);
         if (page.Sends)
         {
             var box = S(SendHeight(false));
