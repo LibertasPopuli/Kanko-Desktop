@@ -191,7 +191,7 @@ const pages = {
         const now = app.clock?.() || new Date();
         text(clock, now.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' })); text(day, now.toLocaleDateString(LOC, { day: 'numeric', month: 'long', weekday: 'long' }));
         text(big, t !== undefined ? fmt(t) + '°' : g !== undefined ? fmt(g) + '°' : pct(x.cpu.load));
-        text(line, t !== undefined ? T`İşlemci ${heatWord(t, 65, 80, 92)}` + (g === undefined ? '' : T`, ekran kartı ${fmt(g)} derece`) : g !== undefined ? T`Ekran kartı ${heatWord(g, 60, 70, 84)}, işlemci kullanımı ${pct(x.cpu.load)}` : T('İşlemci kullanımı'));
+        text(line, t !== undefined ? T('İşlemci') + (LANG === 'en' ? ' is ' : ' ') + heatWord(t, 65, 80, 92) + (g === undefined ? '' : T`, ekran kartı ${fmt(g)} derece`) : g !== undefined ? T`Ekran kartı ${heatWord(g, 60, 70, 84)}, işlemci kullanımı ${pct(x.cpu.load)}` : T('İşlemci kullanımı'));
         const key = JSON.stringify(all.map(q => [q.id, q.text]));
         if (key !== shown) {
           shown = key; const focus = pills.contains(document.activeElement) && document.activeElement.id;

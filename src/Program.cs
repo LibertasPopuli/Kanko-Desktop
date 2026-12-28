@@ -200,7 +200,7 @@ static class Program
         var fresh = Settings.Fresh().Upgrade();
         Check(fresh is { NotifyCorner: false, NotifyIsland: false, NotifyMini: false, NotifySound: false, FirstRun: true, Tray: false, Mini: false, Island: false, Report: false, Battery: false, Clip: false, IslandSmall: [], Pages: [{ Items: [] }], MiniPages: [{ Items: [] }], WantsFps: false }, "ilk kurulumda her şey kapalı olmalı");
 
-        Check(fresh.Language is null && Settings.Parse("{}").Language == "tr" && Settings.Parse(System.Text.Json.JsonSerializer.Serialize(new Settings { Language = "en" }, Json)).Language == "en", "dil: yeni kurulumda sorulmalı, eski kullanıcı Türkçe kalmalı, seçim korunmalı");
+        Check(fresh.Language is null && Settings.Parse("{}").Upgrade().Language == "tr" && Settings.Parse(System.Text.Json.JsonSerializer.Serialize(new Settings { Language = "en" }, Json)).Upgrade().Language == "en", "dil: yeni kurulumda sorulmalı, eski kullanıcı Türkçe kalmalı, seçim korunmalı");
 
         var s = new Settings { IslandBig = ["mem", "fps"], Island = true, Pages = [] }.Upgrade();
         Check(s.Pages is [{ Name: "Genel", Items: ["mem", "fps"] }] && s.WantsFps, "eski ada ayarı ilk sayfaya taşınmalı");

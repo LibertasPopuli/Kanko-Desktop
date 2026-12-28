@@ -571,7 +571,7 @@ const EN = {
 "CS2, LoL, World of Tanks, PUBG ve yaygın 20 kadar oyun hazır tanınır. Listede olmayan bir oyunun program adını ekleyebilirsin.": "CS2, LoL, World of Tanks, PUBG and about 20 other popular games are already recognised. You can add the program name of a game that isn't on the list.",
 "Oyun ekle": "Add game",
 "{0} sa {1} dk": "{0} h {1} min",
-"Harcadığı": "Using",
+"Harcadığı": "Energy used",
 "Şarj oluyor": "Charging",
 "Dolu, prize takılı": "Full, plugged in",
 "Prize takılı": "Plugged in",
