@@ -6,6 +6,21 @@ namespace Kanko;
 /// <summary>Adanın ya da mini pencerenin bir sayfası. Items: gösterge anahtarları ve araçlar (clip, convert, send, media, timer, notes).</summary>
 sealed record IslandPage(string Id, string Name, List<string> Items);
 
+/// <summary>Pencerenin büyütülmemiş hâlinin yeri ve tam ekran büyütülmüş olup olmadığı.</summary>
+sealed record WindowPlace(int X, int Y, int Width, int Height, bool Maximized)
+{
+    /// <summary>Başlık çubuğu hiçbir ekranda tutulamıyorsa (monitör çıkarılmıştır) pencere ilk ekranın ortasına gelir ve oraya sığar. areas: görev çubuğu dışındaki alanlar, ana ekran başta.</summary>
+    public Rectangle Fit(IReadOnlyList<Rectangle> areas)
+    {
+        var saved = new Rectangle(X, Y, Width, Height);
+        var title = new Rectangle(X, Y, Width, 32);
+        if (areas.Any(a => Rectangle.Intersect(a, title) is { Width: >= 160, Height: >= 16 })) return saved;
+        var main = areas[0];
+        var size = new Size(Math.Min(Width, main.Width), Math.Min(Height, main.Height));
+        return new(main.X + (main.Width - size.Width) / 2, main.Y + (main.Height - size.Height) / 2, size.Width, size.Height);
+    }
+}
+
 /// <summary>
 /// Kullanıcı ayarları. İki kural var:
 /// 1. Güncelleme, kullanıcının ayarını hiç değiştirmez ve yeni özelliği kendiliğinden eklemez; yenilik yalnızca "Bu sürümde yeni" ekranında anlatılır.
@@ -40,6 +55,15 @@ sealed class Settings
     /// <summary>Saydamlık, yüzde. 30 camın 1.16'daki hâlidir; 0 dolgun, 100 en saydam.</summary>
     public int MiniClear { get; set; } = 30;
     public int IslandClear { get; set; } = 30;
+    /// <summary>Boyut, yüzde. 100, 1.17 ve öncesindeki boydur.</summary>
+    public int MiniSize { get; set; } = 100;
+    public int IslandSize { get; set; } = 100;
+    public const int SmallestSize = 70, LargestSize = 160;
+    /// <summary>Adanın durduğu yer: top, top-left, top-right, bottom, bottom-left, bottom-right.</summary>
+    public string IslandPlace { get; set; } = "top";
+    public static readonly string[] Places = ["top-left", "top", "top-right", "bottom-left", "bottom", "bottom-right"];
+    /// <summary>Ana pencerenin son yeri ve boyu; boşsa ortada açılır.</summary>
+    public WindowPlace? Window { get; set; }
     public bool Clip { get; set; }
     public bool ClipPaused { get; set; }
     /// <summary>QR Transfer'de seçilen ağ; boşsa en olası ağ kullanılır.</summary>

@@ -37,6 +37,20 @@ sealed class MiniWindow : Overlay
     }
 
     protected override int Clear => _settings.MiniClear;
+    protected override int Zoom => _settings.MiniSize;
+    /// <summary>Boyut değişince ekranın sağ yarısındaki pencere sola doğru büyür, kenardan taşmaz.</summary>
+    public void Resized()
+    {
+        var area = Screen.FromPoint(_shown).Bounds;
+        var right = _at.X + _size.Width;
+        var fromRight = _at.X + _size.Width / 2 > area.Left + area.Width / 2;
+        _width = 0;
+        Redraw();
+        if (!fromRight || right == _at.X + _size.Width) return;
+        _at.X = right - _size.Width;
+        (_settings.MiniX, _settings.MiniY) = (_at.X, _at.Y);
+        Redraw();
+    }
     protected override bool TakesNotices => _settings.NotifyMini;
     protected override string? LastPage { get => _settings.MiniLastPage; set { _settings.MiniLastPage = value; _settings.Save(); } }
     public Point HitCenter(string id) { var a = Hits.Find(h => h.Id == id).Area; return PointToScreen(new Point((int)(a.X + a.Width / 2), (int)(a.Y + a.Height / 2))); }

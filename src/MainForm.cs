@@ -75,7 +75,7 @@ sealed class MainForm : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         MinimumSize = new Size(900, 620);
         ClientSize = new Size(1320, 860);
-        StartPosition = FormStartPosition.CenterScreen;
+        StartPosition = _settings.Window is null ? FormStartPosition.CenterScreen : FormStartPosition.Manual;
         Controls.Add(_web);
 
         _tray.Icon = Icon;
@@ -200,7 +200,43 @@ sealed class MainForm : Form
     }
 
     // Simge durumundayken arayüz görünmez sayılır: manzara ve cam hiç çizilmez.
-    protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); _web.Visible = WindowState != FormWindowState.Minimized; }
+    protected override void OnSizeChanged(EventArgs e)
+    {
+        base.OnSizeChanged(e);
+        _web.Visible = WindowState != FormWindowState.Minimized;
+        if (WindowState != _lastState) { _lastState = WindowState; RememberPlace(); }
+    }
+    protected override void OnResizeEnd(EventArgs e) { base.OnResizeEnd(e); RememberPlace(); }
+
+    FormWindowState _lastState;
+    bool _placed; // ilk kez gösterilip yerine konana kadar kaydedilmez
+    /// <summary>Pencere bir sonraki açılışta aynı yerde ve boyda açılsın.</summary>
+    void RememberPlace()
+    {
+        if (!_placed || WindowState == FormWindowState.Minimized) return;
+        var max = WindowState == FormWindowState.Maximized;
+        var r = max ? RestoreBounds : Bounds;
+        // Başka monitörde büyütüldüyse orada açılsın.
+        var screen = Screen.FromControl(this);
+        if (max && !screen.Bounds.Contains(r.X + r.Width / 2, r.Y + r.Height / 2)) r.Location = new Point(screen.WorkingArea.X + 40, screen.WorkingArea.Y + 40);
+        var place = new WindowPlace(r.X, r.Y, r.Width, r.Height, max);
+        if (place == _settings.Window) return;
+        _settings.Window = place;
+        _settings.Save();
+    }
+    void RestorePlace()
+    {
+        if (_settings.Window is { Width: > 0, Height: > 0 } w)
+        {
+            var r = w.Fit([.. Screen.AllScreens.OrderByDescending(s => s.Primary).Select(s => s.WorkingArea)]);
+            // Ölçeği farklı monitöre geçince Windows boyu değiştirir; ikincisi kayıtlı boyu geri verir.
+            Bounds = r;
+            Bounds = r;
+            if (w.Maximized) WindowState = FormWindowState.Maximized;
+        }
+        _lastState = WindowState;
+        _placed = true;
+    }
 
     /// <summary>Aynı klasörü kullanan bütün alanlar aynı seçeneklerle açılmalı. Dil, tarih ve saat kutularının biçimini belirler.</summary>
     static readonly string BrowserLanguage = L.Culture.Name;
@@ -209,6 +245,7 @@ sealed class MainForm : Form
     protected override async void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
+        RestorePlace();
         try { await _web.EnsureCoreWebView2Async(await Browser()); }
         catch (Exception ex)
         {
@@ -297,7 +334,12 @@ sealed class MainForm : Form
                 clear = Math.Clamp(clear, 0, 100);
                 if (parts[1] == "mini") { _settings.MiniClear = clear; _mini?.Redraw(); } else { _settings.IslandClear = clear; _island?.Preview(); }
                 break;
-            case "clear-save": ApplySettings(); break;
+            case "size" when parts.Length == 3 && int.TryParse(parts[2], out var percent):
+                percent = Math.Clamp(percent, Settings.SmallestSize, Settings.LargestSize);
+                if (parts[1] == "mini") { _settings.MiniSize = percent; _mini?.Resized(); } else { _settings.IslandSize = percent; _island?.Resized(); }
+                break;
+            case "slide-save": ApplySettings(); break;
+            case "island-place" when parts.Length == 2 && Settings.Places.Contains(parts[1]): _settings.IslandPlace = parts[1]; ApplySettings(); _island?.Resized(); break;
             case "language" when parts.Length == 2 && parts[1] is ("tr" or "en"): SetLanguage(parts[1]); break;
             case "theme" when parts.Length == 2 && parts[1] is ("normal" or "dark" or "night"): _settings.Theme = parts[1]; ApplySettings(); break;
             case "tiles" when parts.Length == 2: _settings.TileOrder = [.. parts[1].Split(',', StringSplitOptions.RemoveEmptyEntries).Where(k => k.Length <= 20).Distinct().Take(40)]; ApplySettings(); break;
@@ -406,7 +448,7 @@ sealed class MainForm : Form
         if (!NoticePlace) _notices.DropPassing();
         if (_extraStarted) _extra.Apply(_settings.WantsFps);
         Post("settings", new { type = "settings", _settings.Theme, _settings.TileOrder, _settings.NotifyCorner, _settings.NotifyIsland, _settings.NotifyMini, _settings.NotifySound, _settings.Tray, _settings.Mini, _settings.Report, _settings.Battery, autostart = Log.Try("Windows ile açılma", false, () => Settings.Autostart), _settings.Games,
-            _settings.MiniPages, _settings.Island, _settings.IslandSmall, _settings.Pages, Settings.MaxPages, _settings.Clip, _settings.ClipPaused, _settings.ClipDays, _settings.IslandHide, _settings.IslandHideFullscreen, _settings.IslandClear, _settings.MiniClear, fanNames = _settings.FanNames.ToDictionary(x => x.Key.ToString(), x => x.Value),
+            _settings.MiniPages, _settings.Island, _settings.IslandSmall, _settings.Pages, Settings.MaxPages, _settings.Clip, _settings.ClipPaused, _settings.ClipDays, _settings.IslandHide, _settings.IslandHideFullscreen, _settings.IslandClear, _settings.MiniClear, _settings.IslandSize, _settings.MiniSize, _settings.IslandPlace, fanNames = _settings.FanNames.ToDictionary(x => x.Key.ToString(), x => x.Value),
             islandScreen = _settings.IslandScreen ?? Screen.PrimaryScreen?.DeviceName, screens = Screen.AllScreens.Select((s, i) => new { id = s.DeviceName, name = L.F($"Monitör {i + 1}, {s.Bounds.Width}×{s.Bounds.Height}{(s.Primary ? L.T(", ana") : "")}") }) });
     }
 
@@ -747,6 +789,7 @@ sealed class MainForm : Form
         if (_island is not null && _mini is not null) File.WriteAllText(file + ".medya.txt", "MEDYA: " + await MediaTest(_island, _mini, Path.GetDirectoryName(file)!));
         if (_island is not null && _mini is not null) File.WriteAllText(file + ".koyu.txt", "KOYU: " + await DarkTest(_island, _mini, Path.GetDirectoryName(file)!));
         if (_island is not null && _mini is not null) File.WriteAllText(file + ".ust.txt", "UST: " + await TopTest(_island, _mini, Path.GetDirectoryName(file)!));
+        if (_island is not null && _mini is not null) File.WriteAllText(file + ".yer.txt", "YER: " + await PlaceTest(_island, _mini, Path.GetDirectoryName(file)!));
         File.WriteAllText(file + ".dil.txt", "DIL: " + await LangTest(Path.GetDirectoryName(file)!));
         Quit();
     }
@@ -820,6 +863,99 @@ sealed class MainForm : Form
         var back30 = Math.Abs(Alpha(island) - a0) <= 2 && Math.Abs(Alpha(mini) - m0) <= 2;
         var ok = adaStill && miniStill && a1 < a0 - 40 && Math.Abs(m1 - m0) <= 2 && Math.Abs(a2 - a1) <= 2 && m2 < m0 - 60 && saved && a3 > 245 && m3 < m0 && m3 > m2 && back30;
         return (ok ? "TAMAM" : "HATA") + $" adaSabit={adaStill} miniSabit={miniStill} ada={a0}>{a1}>{a2}>{a3} mini={m0}>{m1}>{m2}>{m3} kayit={saved} geri={back30} destek={Overlay.Effects}";
+    }
+
+    /// <summary>Otomatik test: ada altı yerde de ekranda kalmalı, altta yuvarlakları sabit durmalı; boyut çubuğu yalnızca kendi penceresini değiştirmeli; ana pencerenin yeri kaydedilmeli.</summary>
+    async Task<string> PlaceTest(Island island, MiniWindow mini, string folder)
+    {
+        async Task<string> Js(string script) => (await _web.CoreWebView2.ExecuteScriptAsync(script)).Trim('"');
+        List<IslandPage> Set(string k) => [new(k + "1", "Genel", ["time"]), new(k + "2", "Zamanlayıcı", ["cpuLoad", "memLoad", "date", WidgetData.Timer]), new(k + "3", "Pano", [WidgetData.Clip, WidgetData.Send])];
+        var screen = Screen.PrimaryScreen!;
+        var area = screen.WorkingArea;
+        (_settings.Pages, _settings.MiniPages, _settings.LastPage, _settings.MiniLastPage) = (Set("y"), Set("z"), "y1", "z1");
+        ApplySettings();
+        await Js("open('island')");
+        Cursor.Position = new Point(area.X + area.Width / 2, area.Y + area.Height / 2);
+        var log = "";
+        var ok = true;
+        void Test(string name, bool good, string detail = "") { ok &= good; log += $" {name}={(good ? "+" : "HATA")}{detail}"; }
+        using var back = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = area, TopMost = true, BackColor = Color.SteelBlue };
+        foreach (var place in Settings.Places)
+        {
+            await Js($"document.getElementById('place-{place}').click()");
+            island.ForceOpen = false; island.ShowPage(0);
+            await Task.Delay(900);
+            var small = island.Drawn;
+            island.ForceOpen = true;
+            await Task.Delay(800);
+            // Yuvarlakların yeri sayfadan sayfaya değişmemeli.
+            var spots = new List<Point>(); var boxes = new List<Rectangle>();
+            for (var i = 0; i < 3; i++) { if (i > 0) { island.ShowPage(i); await Task.Delay(700); } spots.Add(island.HitCenter(i == 0 ? "tab:y3" : "tab:y1")); boxes.Add(island.Drawn); }
+            var last = island.LastFrame!;
+            var low = place.StartsWith("bottom");
+            bool Side(Rectangle r) => place.EndsWith("left") ? r.Left - area.Left is >= 0 and < 40 : place.EndsWith("right") ? area.Right - r.Right is >= 0 and < 200 && (low || area.Right - r.Right >= 138) : Math.Abs(r.Left + r.Width / 2 - screen.Bounds.Left - screen.Bounds.Width / 2) <= 1;
+            bool Edge(Rectangle r) => low ? area.Bottom - r.Bottom is >= 0 and < 12 : r.Top - screen.Bounds.Top is >= 0 and < 12;
+            var fits = boxes.Append(small).All(r => Side(r) && Edge(r) && screen.Bounds.Contains(r)) && small.Height < boxes[0].Height;
+            var still = Math.Abs(spots[1].Y - spots[2].Y) <= 1 && Math.Abs(spots[0].Y - spots[1].Y) <= 1 && (low ? area.Bottom - spots[1].Y < 60 : spots[1].Y - screen.Bounds.Top < 60);
+            Test(place, fits && still && _settings.IslandPlace == place && Settings.Load().IslandPlace == place, fits && still ? "" : $"[{small} {string.Join(' ', boxes)} {string.Join(' ', spots)}]");
+            last.Save(Path.Combine(folder, $"yer-{place}.png"));
+        }
+        async Task Shoot(string name)
+        {
+            back.Show(); mini.KeepOnTop(); island.KeepOnTop();
+            await Task.Delay(500);
+            var flag = Path.Combine(folder, name + ".tam");
+            File.WriteAllText(flag, "");
+            for (var i = 0; i < 40 && File.Exists(flag); i++) await Task.Delay(100);
+            back.Hide();
+        }
+        // Altta gerçek fareyle: adanın üstünde bekleyince açılır, çekilince kapanır.
+        island.ForceOpen = false; island.ShowPage(0);
+        await Js("document.getElementById('place-bottom').click()");
+        await Task.Delay(900);
+        var closed = !island.IsOpen;
+        var at = island.Drawn;
+        Cursor.Position = new Point(at.Left + at.Width / 2, at.Top + at.Height / 2);
+        await Task.Delay(1000);
+        var opened = island.IsOpen;
+        Cursor.Position = island.HitCenter("tab:y2"); await Task.Delay(250);
+        mouse_event(0x0002, 0, 0, 0, 0); mouse_event(0x0004, 0, 0, 0, 0); await Task.Delay(800);
+        var turned = _settings.LastPage == "y2" && island.IsOpen;
+        await Shoot("yer-alt");
+        Cursor.Position = new Point(area.X + area.Width / 2, area.Y + area.Height / 3);
+        await Task.Delay(1000);
+        Test("fare", closed && opened && turned && !island.IsOpen, $"({closed},{opened},{turned},{!island.IsOpen})");
+
+        // Boyut: her çubuk yalnızca kendi penceresini büyütür; sağ yarıdaki mini pencerenin sağ kenarı yerinde kalır.
+        async Task Slide(string page, string kind, int value) { await Js($"open('{page}'); (() => {{ const e = document.getElementById('{kind}-size'); e.value = {value}; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); }})()"); await Task.Delay(700); }
+        await Js("document.getElementById('place-top-left').click()");
+        island.ForceOpen = true; mini.ShowPage(1); await Task.Delay(1000);
+        Rectangle i0 = island.Drawn, m0 = mini.Drawn;
+        await Slide("island", "island", 150); Rectangle i1 = island.Drawn, m1 = mini.Drawn;
+        await Slide("mini", "mini", 150); Rectangle i2 = island.Drawn, m2 = mini.Drawn;
+        await Shoot("boyut-150");
+        await Slide("mini", "mini", 70); await Slide("island", "island", 70); Rectangle i3 = island.Drawn, m3 = mini.Drawn;
+        await Shoot("boyut-70");
+        var kept = Settings.Load() is { IslandSize: 70, MiniSize: 70 };
+        await Slide("mini", "mini", 100); await Slide("island", "island", 100); Rectangle i4 = island.Drawn, m4 = mini.Drawn;
+        static bool Times(Rectangle a, Rectangle b, double k) => Math.Abs(b.Height - a.Height * k) <= a.Height * .04 && b.Width / (double)a.Width is var w && Math.Abs(w - k) < .1;
+        static bool Same(Rectangle a, Rectangle b) => Math.Abs(a.Width - b.Width) <= 12 && Math.Abs(a.Height - b.Height) <= 2;
+        Test("boyut", Times(i0, i1, 1.5) && Same(m0, m1) && Same(i1, i2) && Times(m0, m2, 1.5) && Math.Abs(m2.Right - m0.Right) <= 1 && Times(i0, i3, .7) && Times(m0, m3, .7) && kept && Same(i0, i4) && Same(m0, m4), $"(ada {i0.Size}>{i1.Size}>{i3.Size}>{i4.Size} mini {m0}>{m2}>{m3}>{m4} kayit {kept})");
+        await Js("open('island'); document.getElementById('place-top').click()");
+
+        // Ana pencere: yeri, boyu ve büyütülmüş hâli kaydedilip geri gelmeli.
+        ShowMain();
+        await Task.Delay(500);
+        var wide = new Rectangle(area.X + 37, area.Y + 21, MinimumSize.Width + 60, MinimumSize.Height + 20);
+        Bounds = wide; wide = Bounds; RememberPlace();
+        var first = Settings.Load().Window == new WindowPlace(wide.X, wide.Y, wide.Width, wide.Height, false);
+        WindowState = FormWindowState.Maximized; await Task.Delay(400);
+        var max = Settings.Load().Window == new WindowPlace(wide.X, wide.Y, wide.Width, wide.Height, true);
+        WindowState = FormWindowState.Normal; await Task.Delay(300);
+        Bounds = new Rectangle(area.X, area.Y, MinimumSize.Width, MinimumSize.Height);
+        _settings.Window = new(wide.X, wide.Y, wide.Width, wide.Height, false); RestorePlace();
+        Test("pencere", first && max && Bounds == wide, $"({first},{max},{Bounds == wide} {wide})");
+        return (ok ? "TAMAM" : "HATA") + log;
     }
 
     /// <summary>Otomatik test: Ayarlar'dan İngilizce seçilince sayfa, ada, mini pencere, tepsi ve telefon sayfası değişmeli; ayarlar ve kullanıcının adları kalmalı, Türkçeye dönülebilmeli.</summary>

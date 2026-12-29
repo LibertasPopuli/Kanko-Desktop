@@ -1,6 +1,6 @@
 'use strict';
 // Uygulama dışında, tarayıcıda arayüzü denemek için uydurma veriler.
-{ const seen = new URLSearchParams(location.search).get('seen'); receive({ type: 'app', version: '1.17.0', language: seen === 'ilk' ? new URLSearchParams(location.search).get('dil') : LANG, first: seen === 'ilk', seen: seen === 'ilk' ? null : seen || '1.16.0' }); }
+{ const seen = new URLSearchParams(location.search).get('seen'); receive({ type: 'app', version: '1.18.0', language: seen === 'ilk' ? new URLSearchParams(location.search).get('dil') : LANG, first: seen === 'ilk', seen: seen === 'ilk' ? null : seen || '1.17.0' }); }
 { const at = new URLSearchParams(location.search).get('saat'); if (at) { const [d, m] = at.split(','); const t = new Date(d); if (m) t.setMinutes(+m); const real = sky.update; sky.update = () => real(t); app.clock = () => t; sky.update(); } } // ?saat=2026-06-21T12:00+03:00 manzarayı o ana kurar
 const demoExtras = !location.search.includes('kapali');
 const G = 2 ** 30, wave = (t, p, a, b) => a + (b - a) * (.5 + .35 * Math.sin(t / p) + .15 * Math.sin(t / p * 3.7));
@@ -32,7 +32,7 @@ if (!demoExtras) receive({ type: 'settings', battery: true, games: [] });
 else {
   receive({ type: 'settings', notifyCorner: true, notifyIsland: true, notifyMini: false, notifySound: false, tray: true, autostart: false, mini: true, report: true, battery: true, games: ['ornekoyun'], fanNames: { 0: 'Alt sol', 6: 'Arka' },
     miniPages: [{ id: 'mini', name: 'Genel', items: ['cpuTemp', 'cpuLoad', 'gpuTemp', 'gpuLoad', 'fps'] }, { id: 'medyam', name: 'Medya', items: ['media'] }], island: true, islandSmall: ['cpuLoad', 'gpuTemp', 'fps'], maxPages: 8, clip: true, clipPaused: false, clipDays: 7, pages: [{ id: 'genel', name: 'Genel', items: ['cpuLoad', 'gpuTemp', 'mem', 'vol:C:'] }, { id: 'pano', name: 'Pano', items: ['clip'] }, { id: 'oyun', name: 'Oyun', items: ['fps', 'gpuTemp'] }, { id: 'medya', name: 'Medya', items: ['media'] }],
-    islandClear: 30, miniClear: 30, islandHide: false, islandHideFullscreen: true, islandScreen: 'a', screens: [{ id: 'a', name: 'Monitör 1, 1920×1080, ana' }, { id: 'b', name: 'Monitör 2, 1920×1080' }] });
+    islandClear: 30, miniClear: 30, islandSize: 100, miniSize: 100, islandPlace: 'top', islandHide: false, islandHideFullscreen: true, islandScreen: 'a', screens: [{ id: 'a', name: 'Monitör 1, 1920×1080, ana' }, { id: 'b', name: 'Monitör 2, 1920×1080' }] });
   const w = (group, ...list) => list.map(([key, name, sensors]) => ({ key, name, group, sensors: !!sensors }));
   receive({ type: 'widgets', items: [...w('tool', ['clip', 'Pano'], ['convert', 'Dönüştür'], ['send', 'QR Transfer'], ['media', 'Medya'], ['timer', 'Zamanlayıcı'], ['notes', 'Notlar']), ...w('time', ['time', 'Saat'], ['date', 'Tarih'], ['countdown', 'Geri sayım']), ...w('fps', ['fps', 'FPS']), ...w('cpu', ['cpuTemp', 'Sıcaklık', 1], ['cpuLoad', 'Kullanım'], ['cpuPower', 'Güç', 1], ['cpuClock', 'Hız']),
     ...w('gpu', ['gpuTemp', 'Sıcaklık'], ['gpuLoad', 'Kullanım'], ['gpuPower', 'Güç'], ['vram', 'Bellek'], ['gpuFan', 'Fan']), ...w('mem', ['mem', 'Yüzde'], ['memGb', 'Miktar']),

@@ -425,10 +425,10 @@ const pages = {
   mini: { build() {
     const v = app.settings, intro = title(T('Hep üstte duran küçük gösterge. Sürükleyip istediğin yere, istersen ikinci monitöre koy. Çift tıklayınca Kanko açılır.'));
     if (!v.mini) return { el: [intro, h('button', { class: 'btn main', id: 'mini-on', onclick: () => send('set:mini:1') }, T('Mini pencereyi aç'))], set() {} };
-    return { el: [intro, clearSlider('mini', v), h('h2', {}, T('Görünenler')), pageTabs('mini', v)], set() {} };
+    return { el: [intro, sliders('mini', v), h('h2', {}, T('Görünenler')), pageTabs('mini', v)], set() {} };
   } },
   island: { build() {
-    const v = app.settings, intro = title(T('Ekranın üst ortasında durur, fareyi götürünce büyür. Küçükken altındaki pencereye tıklamanı engellemez.'));
+    const v = app.settings, intro = title(T('Ekranın kenarında durur, fareyi götürünce büyür. Küçükken altındaki pencereye tıklamanı engellemez.'));
     return { el: [intro, v.island ? islandPanel(v) : h('button', { class: 'btn main', id: 'island-on', onclick: () => send('set:island:1') }, T('Adayı aç'))], set() {} };
   } },
   guide: { name: T('Yardım'), icon: 'help', build() { return { el: guidePage(), set() {} }; } },
@@ -529,20 +529,30 @@ function fpsStatus(...lists) {
   const line = state === 'on' ? T('FPS okunuyor. Oyun öndeyken görünür; Vulkan ve OpenGL oyunlarında çıkmayabilir.') : state === 'starting' ? T('FPS için yönetici izni bekleniyor…') : message || T('FPS başlatılıyor…');
   return h('div', { class: 'fpsline' }, h('p', { class: 'info', role: 'status' }, line), message ? h('button', { class: 'btn', onclick: () => send('fps-retry') }, T('Tekrar dene')) : null);
 }
-/** Adanın ve mini pencerenin kendi saydamlığı: kaydırırken hemen görünür, bırakınca kaydedilir. */
-function clearSlider(kind, v) {
-  const key = kind + 'Clear', value = h('b', {}, pct(v[key]));
-  return h('label', { class: 'field clear' }, h('span', {}, T('Saydamlık'), h('small', {}, T('Yazılar zor okunursa azalt.'))),
-    h('span', { class: 'slide' }, h('input', { type: 'range', id: kind + '-clear', min: 0, max: 100, step: 5, value: v[key], style: `--at:${v[key]}%`,
-      oninput: e => { v[key] = +e.target.value; e.target.style.setProperty('--at', v[key] + '%'); text(value, pct(v[key])); send(`clear:${kind}:${v[key]}`); }, onchange: () => send('clear-save') }), value));
+/** Adanın ve mini pencerenin kendi boyutu ve saydamlığı: kaydırırken hemen görünür, bırakınca kaydedilir. */
+function sliders(kind, v) {
+  const one = (what, key, name, hint, min, max) => {
+    const value = h('b', {}, pct(v[key])), at = () => `${(v[key] - min) / (max - min) * 100}%`;
+    return h('label', { class: 'field clear' }, h('span', {}, name, h('small', {}, hint)),
+      h('span', { class: 'slide' }, h('input', { type: 'range', id: `${kind}-${what}`, min, max, step: 5, value: v[key], style: `--at:${at()}`,
+        oninput: e => { v[key] = +e.target.value; e.target.style.setProperty('--at', at()); text(value, pct(v[key])); send(`${what}:${kind}:${v[key]}`); }, onchange: () => send('slide-save') }), value));
+  };
+  return [one('size', kind + 'Size', T('Boyut'), T('Yazılar ve düğmeler birlikte büyür.'), 70, 160), one('clear', kind + 'Clear', T('Saydamlık'), T('Yazılar zor okunursa azalt.'), 0, 100)];
+}
+/** Küçük bir ekran çizimi: ada hangi noktaya basılırsa oraya geçer. */
+function placePicker(v) {
+  const places = [['top-left', T('Sol üst')], ['top', T('Üst orta')], ['top-right', T('Sağ üst')], ['bottom-left', T('Sol alt')], ['bottom', T('Alt orta')], ['bottom-right', T('Sağ alt')]];
+  return h('div', { class: 'field' }, h('span', {}, T('Nerede dursun'), h('small', {}, places.find(p => p[0] === v.islandPlace)?.[1])),
+    h('div', { class: 'spots', role: 'group', 'aria-label': T('Nerede dursun') }, places.map(([k, n]) => h('button', { id: 'place-' + k, 'aria-label': n, title: n, 'aria-pressed': String(v.islandPlace === k), onclick: () => send('island-place:' + k) }, h('i')))));
 }
 function islandPanel(v) {
   const pick = h('select', { id: 'screen', onchange: e => send('island-screen:' + e.target.value) }, v.screens.map(q => h('option', { value: q.id, selected: q.id === v.islandScreen }, q.name)));
   return h('div', { class: 'panel' },
     v.screens.length > 1 ? h('label', { class: 'field' }, T('Hangi ekranda dursun'), pick) : null,
-    toggle('islandHide', T('Boştayken gizle'), T('Fareyi ekranın üst ortasına değdirince açılır.')),
+    placePicker(v),
+    toggle('islandHide', T('Boştayken gizle'), T('Fareyi adanın durduğu yere götürünce açılır.')),
     toggle('islandHideFullscreen', T('Tam ekranda gizle'), T('Oyun ya da video ekranı kaplarken görünmez. Oyunda FPS görmek istiyorsan kapat.')),
-    clearSlider('island', v),
+    sliders('island', v),
     h('h3', {}, T('Adada görünenler')), pageTabs('island', v));
 }
 // Adanın ve mini pencerenin sayfaları: her sayfa ayrı sekmedir, seçili sekmenin içeriği altında düzenlenir. Adanın küçük hâli de bir sekmedir.

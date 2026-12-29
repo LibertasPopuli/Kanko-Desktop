@@ -208,6 +208,10 @@ select option { background: rgb(var(--glass)); color: var(--ink); }
 .slide { display: flex; align-items: center; gap: 14px; flex: none; } .slide input { width: 190px; height: 24px; padding: 0; border: 0; background: none; appearance: none; cursor: pointer; }
 .slide input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(var(--solid) 0 0) 0 / var(--at) no-repeat #ffffff30; }
 .slide input::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: var(--solid); }
+.spots { flex: none; display: grid; grid-template-columns: repeat(3, 58px); justify-content: space-between; align-content: space-between; width: 190px; height: 104px; padding: 4px; border: 1.5px solid var(--edge); border-radius: 14px; }
+.spots button { display: grid; justify-items: center; align-items: start; height: 44px; padding: 5px 4px; border: 0; border-radius: 9px; background: none; cursor: pointer; } .spots button:nth-child(n+4) { align-items: end; }
+.spots button:nth-child(3n+1) { justify-items: start; } .spots button:nth-child(3n) { justify-items: end; }
+.spots i { width: 34px; height: 9px; border-radius: 5px; background: var(--edge2); transition: background .2s; } .spots button:hover i { background: var(--dim); } .spots [aria-pressed=true] i { background: var(--solid); }
 .clear + h2 { margin-top: 26px; }
 .slide input:focus-visible { border-radius: 12px; }
  .slide b { width: 44px; text-align: right; font-weight: 500; }

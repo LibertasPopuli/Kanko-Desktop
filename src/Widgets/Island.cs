@@ -6,7 +6,7 @@ using Kanko.Transfer;
 namespace Kanko.Widgets;
 
 /// <summary>
-/// Ekranın üst ortasında duran, fare üzerine gelince büyüyen gösterge.
+/// Ekranın üst ya da alt kenarında duran, fare üzerine gelince büyüyen gösterge.
 /// Küçükken tıklamalar altındaki pencereye geçer, böylece tarayıcı sekmelerini kapatmaz.
 /// </summary>
 sealed class Island : Overlay
@@ -39,6 +39,17 @@ sealed class Island : Overlay
     }
 
     Screen Target => Screen.AllScreens.FirstOrDefault(s => s.DeviceName == _settings.IslandScreen) ?? Screen.PrimaryScreen!;
+    bool Low => _settings.IslandPlace.StartsWith("bottom");
+    int Side => _settings.IslandPlace.EndsWith("left") ? -1 : _settings.IslandPlace.EndsWith("right") ? 1 : 0;
+    /// <summary>Altta görev çubuğunun üstünde durur; üstte ekranın kenarına dayanır.</summary>
+    static int Floor(Screen s) => s.WorkingArea.Bottom;
+    int Start(Screen s, int width) => Side switch
+    {
+        -1 => s.WorkingArea.Left + (int)(12 * Scale96),
+        // Sağ üstte pencerelerin küçült, büyüt ve kapat düğmeleri açık kalsın.
+        1 => s.WorkingArea.Right - (int)((Low ? 12 : 160) * Scale96) - width,
+        _ => s.Bounds.Left + (s.Bounds.Width - width) / 2,
+    };
 
     public void Set(List<Cell> small, List<PageView> pages, bool layoutChanged)
     {
@@ -55,6 +66,8 @@ sealed class Island : Overlay
 
     protected override string? LastPage { get => _settings.LastPage; set { _settings.LastPage = value; _settings.Save(); } }
     protected override int Clear => _settings.IslandClear;
+    protected override int Zoom => _settings.IslandSize;
+    public void Resized() { _smallWidth = 0; _stay = Rectangle.Empty; Preview(); }
     /// <summary>Saydamlık ayarlanırken görünecek bir şey kalsın: küçük hâli gizliyse ada açılır.</summary>
     public void Preview() { if (Tiny) Hold(1500); Redraw(); }
     protected override bool TakesNotices => _settings.NotifyIsland;
@@ -87,19 +100,23 @@ sealed class Island : Overlay
     {
         var now = Environment.TickCount64;
         var p = Cursor.Position;
-        var screen = Target.Bounds;
+        var target = Target;
+        var screen = target.Bounds;
         if (Notice != _notice)
         {
             if (_open > 0) Turned(); else _turn = 1;
             _notice = Notice;
             if (_open > 0) Redraw();
         }
-        // Küçükken: üst kenara değen ya da göstergenin üzerinde kısa süre bekleyen fare açar.
-        var zone = _bounds.Width == 0 ? new Rectangle(screen.Left + screen.Width / 2 - (int)S(110), screen.Top, (int)S(220), 2)
-            : Rectangle.FromLTRB(_bounds.Left, screen.Top, _bounds.Right, _bounds.Bottom);
+        // Küçükken: ekranın kenarına değen ya da göstergenin üzerinde kısa süre bekleyen fare açar.
+        // Altta görev çubuğu varsa kenar sayılmaz: çubuğa giden fare adanın üstünden hızla geçer, orada beklemesi gerekir.
+        int wide = (int)S(220), floor = Floor(target);
+        var bar = Low && floor < screen.Bottom;
+        var zone = _bounds.Width == 0 ? new Rectangle(Start(target, wide), Low ? floor - (bar ? 10 : 2) : screen.Top, wide, bar ? 10 : 2)
+            : Low ? Rectangle.FromLTRB(_bounds.Left, _bounds.Top, _bounds.Right, floor) : Rectangle.FromLTRB(_bounds.Left, screen.Top, _bounds.Right, _bounds.Bottom);
         var over = !_covered && (zone.Contains(p) || _target && _stay.Contains(p) || now < _holdUntil) || ForceOpen || Sliding || _notice is not null;
         if (over) { _leftSince = 0; if (_hoverSince == 0) _hoverSince = now; } else { _hoverSince = 0; if (_leftSince == 0) _leftSince = now; }
-        var edge = p.Y <= screen.Top + 1;
+        var edge = Low ? !bar && p.Y >= screen.Bottom - 2 : p.Y <= screen.Top + 1;
         if (!_target && over && (edge || ForceOpen || _notice is not null || now - _hoverSince > 250)) { _target = true; ClickThrough = false; }
         else if (_target && !over && now - _leftSince > 250) { _target = false; _stay = Rectangle.Empty; ClickThrough = true; }
 
@@ -187,8 +204,9 @@ sealed class Island : Overlay
         }
         var small = Tiny ? new SizeF(S(70), S(4)) : new SizeF(_smallWidth, smallHeight);
         var size = new Size((int)MathF.Ceiling(small.Width + (big.Width - small.Width) * t), (int)MathF.Ceiling(small.Height + (big.Height - small.Height) * t));
-        var screen = Target.Bounds;
-        var at = new Point(screen.Left + (screen.Width - size.Width) / 2, screen.Top + (Tiny && _open == 0 ? 0 : (int)S(6)));
+        var screen = Target;
+        var margin = Tiny && _open == 0 ? 0 : (int)S(6);
+        var at = new Point(Start(screen, size.Width), Low ? Floor(screen) - margin - size.Height : screen.Bounds.Top + margin);
         var hidden = _covered && !ForceOpen || Tiny && _open == 0;
         _bounds = hidden ? Rectangle.Empty : new Rectangle(at, size);
         Hits.Clear();
@@ -200,16 +218,18 @@ sealed class Island : Overlay
             var smallAlpha = Tiny ? 0 : 1 - t * 2.5f;
             if (smallAlpha > 0)
             {
-                var x = (size.Width - (need - S(36))) / 2;
-                if (Blank) Write(g, BlankText, plain, Fade(Soft, smallAlpha), x, (smallHeight - plain.Height) / 2);
+                // Büyürken yazı, adanın sabit duran kenarında kalır.
+                var x = (Side < 0 ? 0 : Side > 0 ? size.Width - small.Width : (size.Width - small.Width) / 2) + (small.Width - (need - S(36))) / 2;
+                var y = Low ? size.Height - smallHeight : 0;
+                if (Blank) Write(g, BlankText, plain, Fade(Soft, smallAlpha), x, y + (smallHeight - plain.Height) / 2);
                 foreach (var c in _small)
                 {
-                    Write(g, c.Short, plain, Fade(Soft, smallAlpha), x, (smallHeight - plain.Height) / 2);
+                    Write(g, c.Short, plain, Fade(Soft, smallAlpha), x, y + (smallHeight - plain.Height) / 2);
                     x += Measure(g, c.Short, plain);
                     foreach (var v in c.Values)
                     {
                         x += Inner(c);
-                        Write(g, v.Value!, bold, Fade(LevelColor(v.Level), smallAlpha), x, (smallHeight - bold.Height) / 2);
+                        Write(g, v.Value!, bold, Fade(LevelColor(v.Level), smallAlpha), x, y + (smallHeight - bold.Height) / 2);
                         x += Measure(g, v.Value!, bold);
                     }
                     x += gap;
@@ -218,11 +238,17 @@ sealed class Island : Overlay
             var bigAlpha = t * 2 - 1;
             if (bigAlpha <= 0) return;
             // Boyu değişirken içerik sayfa noktalarının üstüne taşmasın.
-            if (turn < 1) g.SetClip(RectangleF.FromLTRB(0, _notice is null ? DotsHeight + S(4) : 0, size.Width, size.Height - S(6)));
+            if (turn < 1) g.SetClip(RectangleF.FromLTRB(0, _notice is not null ? 0 : Low ? S(6) : DotsHeight + S(4), size.Width, size.Height - (Low && _notice is null ? DotsHeight + S(4) : S(6))));
             if (_notice is { } n) DrawNotice(g, n, new RectangleF(Pad + S(4), S(16), size.Width - 2 * Pad - S(8), size.Height - 2 * S(16)), t < 1 || turn < 1 ? Math.Min(.99f, bigAlpha * turn) : 1);
-            else DrawPage(g, page, size.Width, bigAlpha * turn);
+            else
+            {
+                // Altta dururken ada yukarı doğru büyür; içerik alt kenara göre yerinde kalsın.
+                if (Low) g.TranslateTransform(0, size.Height - MathF.Ceiling(PageSize(g, page).Height));
+                DrawPage(g, page, size.Width, bigAlpha * turn);
+                g.ResetTransform();
+            }
             g.ResetClip();
-            if (_notice is null) DrawDots(g, size.Width, S(11), bigAlpha);
+            if (_notice is null) DrawDots(g, size.Width, Low ? size.Height - S(11 + 25) : S(11), bigAlpha);
             if (t < 1 || turn < 1) Hits.Clear(); // hareket ederken yanlış yere tıklanmasın
         });
     }
@@ -231,7 +257,7 @@ sealed class Island : Overlay
     {
         using Font plain = Plain(12.5f), text = Plain(13.5f), value = Plain(21);
         using var plate = new SolidBrush(Fade(White(24), alpha));
-        var top = DotsHeight + S(14);
+        var top = (Low ? 0 : DotsHeight) + S(14);
         if (page.Empty) { Write(g, L.T("Bu sayfa boş. Uygulamalar, Ada bölümünden bir şeyler ekle."), plain, Fade(Soft, alpha), Pad, top + S(12)); return; }
         var cols = Math.Clamp(page.Cells.Count, 1, Columns);
         // Pano ya da sekmeler sayfayı genişletince kutular alana yayılır.
@@ -251,7 +277,7 @@ sealed class Island : Overlay
                 vx += Measure(g, v.Value!, f) + S(9);
             }
         }
-        var bottom = PageSize(g, page).Height - S(14);
+        var bottom = PageSize(g, page).Height - S(14) - (Low ? DotsHeight : 0);
         if (page.Sends)
         {
             var box = S(SendHeight(false));

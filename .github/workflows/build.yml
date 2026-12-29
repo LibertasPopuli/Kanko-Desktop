@@ -40,9 +40,9 @@ jobs:
           $watch = [Diagnostics.Stopwatch]::StartNew()
           while (-not $p.WaitForExit(150)) {
             if ($watch.Elapsed.TotalSeconds -gt 420) { $p.Kill(); throw 'Zaman aşımı' }
-            foreach ($f in Get-ChildItem test/*.cek) {
+            foreach ($f in Get-ChildItem test/*.cek, test/*.tam) {
               $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-              $bmp = [Drawing.Bitmap]::new($b.Width, 330)
+              $bmp = [Drawing.Bitmap]::new($b.Width, $(if ($f.Extension -eq '.tam') { $b.Height } else { 330 }))
               $g = [Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $bmp.Size); $g.Dispose()
               $bmp.Save("$pwd\test\$($f.BaseName).png", [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
               Remove-Item $f
@@ -94,6 +94,10 @@ jobs:
           $ust
           foreach ($f in 'saydam-30','saydam-80-100','saydam-0-60') { if (Test-Path test/$f.png) { Show-Image $f } }
           if ($ust -notmatch 'UST: TAMAM') { throw 'Sayfa yuvarlakları ya da saydamlık doğru çalışmıyor' }
+          $yer = Get-Content test/window.png.yer.txt -Raw -Encoding utf8
+          $yer
+          foreach ($f in 'yer-top','yer-bottom','yer-alt','boyut-150','boyut-70') { if (Test-Path test/$f.png) { Show-Image $f } }
+          if ($yer -notmatch 'YER: TAMAM') { throw 'Adanın yeri, boyut ya da pencerenin yeri doğru çalışmıyor' }
           $dil = Get-Content test/window.png.dil.txt -Raw -Encoding utf8
           $dil
           foreach ($f in 'ada-en','mini-en','ayarlar-en') { if (Test-Path test/$f.png) { Show-Image $f } }

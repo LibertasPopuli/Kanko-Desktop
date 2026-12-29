@@ -22,6 +22,8 @@ abstract partial class Overlay : Form
     /// <summary>Son çizilen görüntü; otomatik testte kaydedilir.</summary>
     public Bitmap? LastFrame { get; private set; }
     public bool KeepFrames;
+    /// <summary>Son çizilen yer.</summary>
+    public Rectangle Drawn { get; private set; }
 
     protected Overlay(Action openMain, Action close, string name)
     {
@@ -161,7 +163,7 @@ abstract partial class Overlay : Form
         return Views.Max(p => Measure(g, p.Name, f)) + S(16) + (Views.Count - 1) * S(DotStep) + S(20);
     }
     /// <summary>
-    /// Şerit üsttedir ve eni sabittir: sayfaların boyu farklı olsa da yuvarlaklar farenin altından kaçmaz. top: şeridin üst kenarı.
+    /// Şerit pencerenin sabit kenarındadır (ada altta dururken altta, yoksa üstte) ve eni değişmez: sayfaların boyu farklı olsa da yuvarlaklar farenin altından kaçmaz. top: şeridin üst kenarı.
     /// </summary>
     protected void DrawDots(Graphics g, float width, float top, float alpha)
     {
@@ -526,7 +528,9 @@ abstract partial class Overlay : Form
     protected override void OnDpiChanged(DpiChangedEventArgs e) { e.Cancel = true; base.OnDpiChanged(e); Redraw(); }
 
     protected float Scale96 => DeviceDpi / 96f;
-    protected float S(float v) => v * Scale96;
+    /// <summary>Kullanıcının seçtiği boyut, yüzde.</summary>
+    protected abstract int Zoom { get; }
+    protected float S(float v) => v * Scale96 * Math.Clamp(Zoom, Settings.SmallestSize, Settings.LargestSize) / 100f;
     protected static Color LevelColor(int level) => level switch { 2 => Hot, 1 => Warm, _ => Ink };
     // Uygulamanın yazı tipi; yüklenemezse Windows'unki.
     static readonly System.Drawing.Text.PrivateFontCollection Fonts = new();
@@ -642,6 +646,7 @@ abstract partial class Overlay : Form
     protected unsafe void Render(Point at, Size size, float radius, bool visible, Action<Graphics> draw)
     {
         if (!IsHandleCreated || size.Width <= 0 || size.Height <= 0) return;
+        Drawn = new(at, size);
         Backdrop(at, size, radius, visible);
         _convertArea = _sendArea = RectangleF.Empty;
         _sliders.Clear();
