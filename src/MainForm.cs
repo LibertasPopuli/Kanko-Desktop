@@ -355,6 +355,7 @@ sealed class MainForm : Form
             case "due-later" when parts.Length == 2: Dismiss(parts[1], true); break;
             case "notify-test": Notify(L.T("Deneme bildirimi"), L.T("Bildirimler buradan gelecek"), null); break;
             case "extras-off": _extra.Disable(); break;
+            case "extras-check": _extra.Check(); break;
             case "install": _ = _updater.InstallAsync(); break;
             case "repo": Process.Start(new ProcessStartInfo(Updater.Repo) { UseShellExecute = true }); break;
             case "set" when parts.Length == 3: Set(parts[1], parts[2] == "1"); break;
@@ -811,7 +812,35 @@ sealed class MainForm : Form
         File.WriteAllText(file + ".manzara.txt", "MANZARA: " + await SceneTest(Path.GetDirectoryName(file)!));
         if (_island is not null && _mini is not null) File.WriteAllText(file + ".yer.txt", "YER: " + await PlaceTest(_island, _mini, Path.GetDirectoryName(file)!));
         File.WriteAllText(file + ".dil.txt", "DIL: " + await LangTest(Path.GetDirectoryName(file)!));
+        File.WriteAllText(file + ".fps.txt", "FPS: " + await FpsOffTest(Path.GetDirectoryName(file)!));
         Quit();
+    }
+
+    /// <summary>Otomatik test: FPS kaldırılınca sensörler açık kalsa da Windows'taki kayıt gerçekten durmalı; sensörler kapanınca kurulu sürücü hatırlatılmalı.</summary>
+    async Task<string> FpsOffTest(string folder)
+    {
+        async Task<string> Js(string script) => (await _web.CoreWebView2.ExecuteScriptAsync(script)).Trim('"');
+        static bool Counting() => Microsoft.Diagnostics.Tracing.Session.TraceEventSession.GetActiveSessionNames().Contains("KankoFps");
+        static bool Helper() => System.Diagnostics.Process.GetProcessesByName("KankoPCHardware").Length > 1;
+        var before = Counting() && _extra.Fps is not null && _extra.Current is not null && Helper();
+        static List<IslandPage> Without(List<IslandPage> list) => [.. list.Select(p => p with { Items = [.. p.Items.Where(i => i != "fps")] })];
+        (_settings.IslandSmall, _settings.Pages, _settings.MiniPages) = ([.. _settings.IslandSmall.Where(i => i != "fps")], Without(_settings.Pages), Without(_settings.MiniPages));
+        ApplySettings();
+        await Task.Delay(4000);
+        var stopped = !Counting() && _extra.Fps is null;
+        var kept = Helper() && _extra.Current is not null;
+        var quiet = await Js("open('devices'); String(document.getElementById('driver-note').innerText.includes('hâlâ kurulu'))") == "false";
+        await Js("send('extras-off'); 1");
+        await Task.Delay(5000);
+        var told = await Js("String(document.getElementById('driver-note').innerText.includes('hâlâ kurulu'))") == "true";
+        using (var full = new MemoryStream())
+        {
+            await _web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, full);
+            using var page = Image.FromStream(full); using var small = new Bitmap(page, page.Width * 2 / 3, page.Height * 2 / 3);
+            small.Save(Path.Combine(folder, "surucu.png"), System.Drawing.Imaging.ImageFormat.Jpeg);
+        }
+        var ended = !Helper();
+        return $"{(before && stopped && kept && quiet && told && ended ? "TAMAM" : "HATA")} sayiyordu={before} durdu={stopped} sensorlerKaldi={kept} sessizdi={quiet} hatirlatti={told} yardimciKapandi={ended}";
     }
 
     /// <summary>Otomatik test: Ayarlar'dan seçilen koyu görünüm sayfada, adada ve mini pencerede aynı anda uygulanmalı, kaydedilmeli, geri alınınca eskisi gibi olmalı.</summary>

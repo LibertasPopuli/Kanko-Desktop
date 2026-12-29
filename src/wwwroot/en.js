@@ -575,6 +575,7 @@ const EN = {
 "Açık. Sensörler okunuyor.": "On. Reading sensors.",
 "İşlemci ve anakart sensörleri": "Processor and motherboard sensors",
 "İşlemci sıcaklığı, voltajı ve gücü ile anakart sıcaklığını gösterir. İlk açılışta PawnIO sürücüsünü kurar ve uygulama her açıldığında yönetici izni ister.": "Shows processor temperature, voltage and power, and motherboard temperature. The first time, it installs the PawnIO driver, and the app asks for administrator permission each time it starts.",
+"Sensörler kapalı ama PawnIO sürücüsü hâlâ kurulu. FACEIT hile koruması bu sürücüyü engelliyor. FACEIT oynayacaksan Windows Ayarları, Uygulamalar bölümünden PawnIO’yu kaldır.": "The sensors are off, but the PawnIO driver is still installed. FACEIT anti-cheat blocks this driver. If you are going to play on FACEIT, remove PawnIO in Windows Settings, under Apps.",
 "FACEIT hile koruması bu sürücüyü engelliyor. FACEIT oynuyorsan açma. Sürücüyü sonradan Windows Ayarları, Uygulamalar bölümünden kaldırabilirsin.": "FACEIT anti-cheat blocks this driver. Don't turn it on if you play on FACEIT. You can remove the driver later in Windows Settings, under Apps.",
 "Kapat": "Turn off",
 "Sensörleri aç": "Turn on sensors",

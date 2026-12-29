@@ -106,6 +106,10 @@ jobs:
           $dil
           foreach ($f in 'ada-en','mini-en','ayarlar-en') { if (Test-Path test/$f.png) { Show-Image $f } }
           if ($dil -notmatch 'DIL: TAMAM') { throw 'Dil değişimi doğru çalışmıyor' }
+          $fpsKapat = Get-Content test/window.png.fps.txt -Raw -Encoding utf8
+          $fpsKapat
+          if (Test-Path test/surucu.png) { Show-Image surucu }
+          if ($fpsKapat -notmatch 'FPS: TAMAM') { throw 'FPS sayacı durmuyor ya da kurulu sürücü hatırlatılmıyor' }
           $medya = Get-Content test/window.png.medya.txt -Raw -Encoding utf8
           $medya
           foreach ($f in 'genel-bakis','ada-medya-bos','ada-medya','mini-medya','mini-sayfa') { if (Test-Path test/$f.png) { Show-Image $f } }

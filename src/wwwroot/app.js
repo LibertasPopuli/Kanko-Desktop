@@ -634,12 +634,12 @@ function batteryCard() {
 }
 function extrasCard(home) {
   const later = () => { localStorage.setItem('hideExtras', '1'); send('extras-off'); redraw(); };
-  const { state } = app.extras, message = said(app.extras.message), busy = state === 'starting' || state === 'installing', on = state === 'on';
+  const { state } = app.extras, message = said(app.extras.message), busy = state === 'starting' || state === 'installing', on = state === 'on', left = app.extras.driver && !on && !busy;
   const status = { starting: T('Yönetici izni bekleniyor…'), installing: T('PawnIO sürücüsü indirilip kuruluyor…'), on: T('Açık. Sensörler okunuyor.') }[state] || message;
   return h('div', { class: 'card extras' }, h('h2', {}, T('İşlemci ve anakart sensörleri')),
     status ? h('p', { class: 'status', role: 'status' }, status) : null,
     h('p', { class: 'note' }, T('İşlemci sıcaklığı, voltajı ve gücü ile anakart sıcaklığını gösterir. İlk açılışta PawnIO sürücüsünü kurar ve uygulama her açıldığında yönetici izni ister.')),
-    h('p', { class: 'note' }, T('FACEIT hile koruması bu sürücüyü engelliyor. FACEIT oynuyorsan açma. Sürücüyü sonradan Windows Ayarları, Uygulamalar bölümünden kaldırabilirsin.')),
+    h('p', { class: left ? 'status' : 'note', id: 'driver-note' }, left ? T('Sensörler kapalı ama PawnIO sürücüsü hâlâ kurulu. FACEIT hile koruması bu sürücüyü engelliyor. FACEIT oynayacaksan Windows Ayarları, Uygulamalar bölümünden PawnIO’yu kaldır.') : T('FACEIT hile koruması bu sürücüyü engelliyor. FACEIT oynuyorsan açma. Sürücüyü sonradan Windows Ayarları, Uygulamalar bölümünden kaldırabilirsin.')),
     h('div', { class: 'actions' }, on ? h('button', { class: 'btn', onclick: () => send('extras-off') }, T('Kapat'))
       : h('button', { class: 'btn main', disabled: busy, onclick: () => send('extras-on') }, message ? T('Tekrar dene') : T('Sensörleri aç')),
       home && !busy ? h('button', { class: 'btn', onclick: later }, T('Burada gösterme')) : message && !on ? h('button', { class: 'btn', onclick: () => send('extras-off') }, T('Kapalı kalsın')) : null));
@@ -790,3 +790,5 @@ setInterval(() => { if (!document.hidden) sky.update(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { sky.update(); draw(); } });
 if (host) { host.addEventListener('message', e => receive(e.data)); send('ready'); }
 else { const d = document.createElement('script'); d.src = 'demo.js'; document.body.append(d); } // tarayıcıda örnek veriyle açılır
+// Sürücü bu arada Windows'tan kaldırılmış olabilir.
+addEventListener('focus', () => { if (app.extras.driver && app.extras.state === 'off') send('extras-check'); });
