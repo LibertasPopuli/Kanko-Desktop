@@ -163,14 +163,14 @@ abstract partial class Overlay : Form
         return Views.Max(p => Measure(g, p.Name, f)) + S(16) + (Views.Count - 1) * S(DotStep) + S(20);
     }
     /// <summary>
-    /// Şerit pencerenin sabit kenarındadır (ada altta dururken altta, yoksa üstte) ve eni değişmez: sayfaların boyu farklı olsa da yuvarlaklar farenin altından kaçmaz. top: şeridin üst kenarı.
+    /// Şerit pencerenin sabit kenarındadır (ada altta dururken altta, yoksa üstte) ve eni değişmez: sayfaların boyu farklı olsa da yuvarlaklar farenin altından kaçmaz. top: şeridin üst kenarı. side: -1 sola, 1 sağa yaslı; köşede duran pencerenin eni sayfayla değişince şerit yana kaymasın.
     /// </summary>
-    protected void DrawDots(Graphics g, float width, float top, float alpha)
+    protected void DrawDots(Graphics g, float width, float top, float alpha, int side = 0)
     {
         if (Views.Count < 2) return;
         using var f = Bold(12.5f);
         float name = Views.Max(p => Measure(g, p.Name, f)) + S(16), full = name + (Views.Count - 1) * S(DotStep) + S(12), height = S(25);
-        var box = new RectangleF((width - full) / 2, top, full, height);
+        var box = new RectangleF(side < 0 ? S(14) : side > 0 ? width - S(14) - full : (width - full) / 2, top, full, height);
         using (var shape = Rounded(box, height / 2)) using (var fill = new SolidBrush(Fade(White(30), alpha))) g.FillPath(fill, shape);
         var x = box.X + S(6);
         for (var i = 0; i < Views.Count; i++)

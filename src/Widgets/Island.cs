@@ -248,7 +248,7 @@ sealed class Island : Overlay
                 g.ResetTransform();
             }
             g.ResetClip();
-            if (_notice is null) DrawDots(g, size.Width, Low ? size.Height - S(11 + 25) : S(11), bigAlpha);
+            if (_notice is null) DrawDots(g, size.Width, Low ? size.Height - S(11 + 25) : S(11), bigAlpha, Side);
             if (t < 1 || turn < 1) Hits.Clear(); // hareket ederken yanlış yere tıklanmasın
         });
     }

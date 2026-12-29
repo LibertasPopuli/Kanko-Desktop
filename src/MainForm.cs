@@ -875,7 +875,7 @@ sealed class MainForm : Form
         (_settings.Pages, _settings.MiniPages, _settings.LastPage, _settings.MiniLastPage) = (Set("y"), Set("z"), "y1", "z1");
         ApplySettings();
         await Js("open('island')");
-        Cursor.Position = new Point(area.X + area.Width / 2, area.Y + area.Height / 2);
+        Cursor.Position = new Point(area.X + 3, area.Y + area.Height / 2);
         var log = "";
         var ok = true;
         void Test(string name, bool good, string detail = "") { ok &= good; log += $" {name}={(good ? "+" : "HATA")}{detail}"; }
@@ -896,7 +896,7 @@ sealed class MainForm : Form
             bool Side(Rectangle r) => place.EndsWith("left") ? r.Left - area.Left is >= 0 and < 40 : place.EndsWith("right") ? area.Right - r.Right is >= 0 and < 200 && (low || area.Right - r.Right >= 138) : Math.Abs(r.Left + r.Width / 2 - screen.Bounds.Left - screen.Bounds.Width / 2) <= 1;
             bool Edge(Rectangle r) => low ? area.Bottom - r.Bottom is >= 0 and < 12 : r.Top - screen.Bounds.Top is >= 0 and < 12;
             var fits = boxes.Append(small).All(r => Side(r) && Edge(r) && screen.Bounds.Contains(r)) && small.Height < boxes[0].Height;
-            var still = Math.Abs(spots[1].Y - spots[2].Y) <= 1 && Math.Abs(spots[0].Y - spots[1].Y) <= 1 && (low ? area.Bottom - spots[1].Y < 60 : spots[1].Y - screen.Bounds.Top < 60);
+            var still = Math.Abs(spots[1].Y - spots[2].Y) <= 1 && Math.Abs(spots[1].X - spots[2].X) <= 1 && Math.Abs(spots[0].Y - spots[1].Y) <= 1 && (low ? area.Bottom - spots[1].Y < 60 : spots[1].Y - screen.Bounds.Top < 60);
             Test(place, fits && still && _settings.IslandPlace == place && Settings.Load().IslandPlace == place, fits && still ? "" : $"[{small} {string.Join(' ', boxes)} {string.Join(' ', spots)}]");
             last.Save(Path.Combine(folder, $"yer-{place}.png"));
         }
@@ -922,7 +922,7 @@ sealed class MainForm : Form
         mouse_event(0x0002, 0, 0, 0, 0); mouse_event(0x0004, 0, 0, 0, 0); await Task.Delay(800);
         var turned = _settings.LastPage == "y2" && island.IsOpen;
         await Shoot("yer-alt");
-        Cursor.Position = new Point(area.X + area.Width / 2, area.Y + area.Height / 3);
+        Cursor.Position = new Point(area.X + 3, area.Y + area.Height / 3);
         await Task.Delay(1000);
         Test("fare", closed && opened && turned && !island.IsOpen, $"({closed},{opened},{turned},{!island.IsOpen})");
 

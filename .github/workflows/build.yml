@@ -96,7 +96,7 @@ jobs:
           if ($ust -notmatch 'UST: TAMAM') { throw 'Sayfa yuvarlakları ya da saydamlık doğru çalışmıyor' }
           $yer = Get-Content test/window.png.yer.txt -Raw -Encoding utf8
           $yer
-          foreach ($f in 'yer-top','yer-bottom','yer-alt','boyut-150','boyut-70') { if (Test-Path test/$f.png) { Show-Image $f } }
+          foreach ($f in 'yer-top','yer-bottom-right','yer-alt','boyut-150','boyut-70') { if (Test-Path test/$f.png) { Show-Image $f } }
           if ($yer -notmatch 'YER: TAMAM') { throw 'Adanın yeri, boyut ya da pencerenin yeri doğru çalışmıyor' }
           $dil = Get-Content test/window.png.dil.txt -Raw -Encoding utf8
           $dil
