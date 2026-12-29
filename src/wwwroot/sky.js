@@ -114,6 +114,7 @@ const sky = (() => {
     if (parts?.el.dataset.scene !== scene) { parts = make(scene); document.getElementById('scene').replaceChildren(parts.el); }
     const now = sun(date), c = look(now.alt), root = document.documentElement.style, top = hex(c[0]);
     last = now;
+    document.documentElement.dataset.scene = scene;
     document.documentElement.classList.toggle('dark', isDark(now.alt));
     names.forEach((n, i) => root.setProperty('--' + n, n === 'glass' ? c[i].join(' ') : hex(c[i])));
     paint(parts, now, c);

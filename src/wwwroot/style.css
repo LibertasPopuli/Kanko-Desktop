@@ -391,3 +391,6 @@ input.stamp { width: 150px; color: var(--ink); }
 .scenes { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
 .scenes button { padding: 5px; border: 2px solid transparent; border-radius: 20px; background: none; text-align: left; cursor: pointer; transition: background .2s; } .scenes button:hover { background: var(--up); }
 .scenes svg { display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: 14px; } .scenes span { display: block; padding: 7px 6px 3px; } .scenes [aria-pressed=true] { border-color: var(--solid); } .scenes [aria-pressed=true] span { font-weight: 500; }
+/* Bulut ve kum açık renklidir: üstlerinde beyaz yazı okunsun diye cam koyulaşır. */
+:root:not(.dark):is([data-scene=sky], [data-scene=sea]) { --pane: .72; }
+:is([data-scene=sky], [data-scene=sea]) .sorthint { align-self: flex-start; margin: 14px 0 0; padding: 7px 14px; border-radius: 18px; background: rgb(var(--glass) / var(--pane)); }
