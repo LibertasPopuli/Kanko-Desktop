@@ -531,6 +531,7 @@ const EN = {
 "Sensör ayarına git": "Go to sensor settings",
 "Pano’nun görünmesi için geçmişi açık olmalı. ": "Clipboard only shows when its history is on. ",
 "Pano’yu aç": "Turn on Clipboard",
+"{0}: bağlı ama pili okunamıyor, bu yüzden listede yok.": "{0}: connected, but its battery can't be read, so it isn't listed.",
 "FPS yönetici izni ister.": "FPS needs administrator permission.",
 "FPS okunuyor. Oyun öndeyken görünür; Vulkan ve OpenGL oyunlarında çıkmayabilir.": "FPS is being read. It shows while a game is in front, and may not work in Vulkan and OpenGL games.",
 "FPS için yönetici izni bekleniyor…": "Waiting for administrator permission for FPS…",

@@ -6,7 +6,7 @@ sealed record Model(int Vid, int Pid, string Name, string Kind, int Page, int In
 
 /// <summary>
 /// Tek soruyla pilini söyleyen cihazlar. Buradaki isteklerin hepsi durum sorgusudur; hiçbir ayar yazılmaz.
-/// Protokol bilgisi: HeadsetControl, rivalcfg, OpenLinkHub, HaloBattery.
+/// Protokol bilgisi: HeadsetControl, HyperHeadset, rivalcfg, OpenLinkHub, HaloBattery.
 /// </summary>
 static class Models
 {
@@ -14,7 +14,7 @@ static class Models
 
     static IEnumerable<Model> Build()
     {
-        const int Steel = 0x1038, Corsair = 0x1B1C, Hp = 0x03F0, Kingston = 0x0951, Jbl = 0x0ECB, Logitech = 0x046D;
+        const int Steel = 0x1038, Corsair = 0x1B1C, Hp = 0x03F0, Kingston = 0x0951, Jbl = 0x0ECB, Logitech = 0x046D, Razer = 0x1532;
         return
         [
             .. List(Steel, "headset", 0xFFC0, 3, l => Nova7(l, false), "22A1 SteelSeries Arctis Nova 7;227E SteelSeries Arctis Nova 7 Gen 2;2258 SteelSeries Arctis Nova 7X;229E SteelSeries Arctis Nova 7X;22AD SteelSeries Arctis Nova 7X;22A5 SteelSeries Arctis Nova 7X;22A9 SteelSeries Arctis Nova 7;22A7 SteelSeries Arctis Nova 7P;2298 SteelSeries Arctis Nova 7P"),
@@ -34,14 +34,16 @@ static class Models
             .. List(Steel, "mouse", 0xFFC0, -1, l => AeroxGen2(l, 0xD2), "1890 SteelSeries Aerox 3 Wireless Gen 2"),
             .. List(Steel, "mouse", 0xFFC0, -1, l => AeroxGen2(l, 0x92), "1892 SteelSeries Aerox 3 Wireless Gen 2"),
 
-            .. List(Corsair, "headset", 0xFFC5, 3, CorsairVoid, "1B1C Corsair Void;1B27 Corsair Void Wireless;0A14 Corsair Void Wireless;0A16 Corsair Void Wireless;0A17 Corsair Void Wireless;0A1A Corsair Void Pro Wireless;0A1D Corsair Void Pro Wireless;1B2A Corsair Void Pro Wireless;1B23 Corsair Void Pro Wireless;1B29 Corsair Void Pro Wireless;0A55 Corsair Void Elite Wireless;0A51 Corsair Void Elite Wireless;0A52 Corsair Void Elite;0A2B Corsair Void Pro Wireless;0A75 Corsair Void Elite Wireless;0A38 Corsair HS70 Wireless;0A4F Corsair HS70 Pro Wireless"),
+            .. List(Corsair, "headset", 0xFFC5, 3, CorsairVoid, "1B1C Corsair Void;1B27 Corsair Void Wireless;0A14 Corsair Void Wireless;0A16 Corsair Void Wireless;0A17 Corsair Void Wireless;0A1A Corsair Void Pro Wireless;0A1D Corsair Void Pro Wireless;1B2A Corsair Void Pro Wireless;1B23 Corsair Void Pro Wireless;1B29 Corsair Void Pro Wireless;0A55 Corsair Void Elite Wireless;0A51 Corsair Void Elite Wireless;0A52 Corsair Void Elite;0A2B Corsair Void Pro Wireless;0A75 Corsair Void Elite Wireless;0A56 Corsair Void Elite Wireless;0A38 Corsair HS70 Wireless;0A4F Corsair HS70 Pro Wireless"),
 
-            .. List(Hp, "headset", 0xFF13, -1, HyperX66, "05B7 HyperX Cloud III Wireless;0C9D HyperX Cloud III Wireless;0FCC HyperX Cloud III Wireless"),
-            .. List(Hp, "headset", 0x01C0, -1, CloudIIIS, "02CC HyperX Cloud III S Wireless"),
-            .. List(Hp, "headset", 0xFF90, -1, CloudII, "0696 HyperX Cloud II Wireless;018B HyperX Cloud II Wireless"),
+            .. List(Hp, "headset", 0xFF13, -1, HyperX66, "05B7 HyperX Cloud III Wireless;0C9D HyperX Cloud III Wireless;0FCC HyperX Cloud III Wireless;069F HyperX Cloud II Core Wireless;0795 HyperX Cloud II Core Wireless;0995 HyperX Cloud II Core Wireless"),
+            .. List(Hp, "headset", 0x01C0, -1, CloudIIIS, "02CC HyperX Cloud III S Wireless;06BE HyperX Cloud III S Wireless;03C6 HyperX Cloud Stinger 3 Wireless"),
+            .. List(Hp, "headset", 0xFF90, -1, CloudII, "0696 HyperX Cloud II Wireless;018B HyperX Cloud II Wireless;0C8C HyperX Cloud Flight"),
             .. List(Hp, "headset", 0xFF13, -1, HyperX50, "08BE HyperX Cloud Alpha 2 Wireless"),
             .. List(Hp, "headset", 0xFF43, -1, CloudAlpha, "098D HyperX Cloud Alpha Wireless"),
             .. List(Kingston, "headset", 0xFF43, -1, CloudAlpha, "1743 HyperX Cloud Alpha Wireless;1765 HyperX Cloud Alpha Wireless"),
+            .. List(Kingston, "headset", 0, -1, CloudFlight, "16C4 HyperX Cloud Flight;1723 HyperX Cloud Flight;1749 HyperX Cloud Flight"),
+            .. List(Kingston, "headset", 0xFF13, -1, CloudFlightS, "16EA HyperX Cloud Flight S;16EB HyperX Cloud Flight S"),
             .. List(Hp, "mouse", 0xFF00, -1, HyperX51, "028E HyperX Pulsefire Haste Wireless;048E HyperX Pulsefire Haste Wireless"),
             .. List(Kingston, "mouse", 0xFF00, -1, HyperX51, "16E1 HyperX Pulsefire Dart"),
             .. List(Hp, "mouse", 0xFF00, -1, HyperX50, "0D97 HyperX Pulsefire Haste 2 Wireless;0F98 HyperX Pulsefire Haste 2 Wireless;0AB5 HyperX Pulsefire Haste 2 Core Wireless;0DA0 HyperX Pulsefire Haste 2 Mini;06BF HyperX Pulsefire Saga Pro"),
@@ -52,7 +54,16 @@ static class Models
             .. List(Jbl, "headset", -1, 5, JblFeature, "2115 JBL Quantum 360;205C JBL Quantum 610;2069 JBL Quantum 810"),
 
             .. List(Logitech, "headset", 0xFFA0, -1, LogitechG325, "0B21 Logitech G325"),
+            .. List(Logitech, "headset", 0xFFA0, -1, l => Centurion(l, [0x51]) ?? ProX2(l), "0AF7 Logitech G PRO X 2 LIGHTSPEED"),
+            .. List(Logitech, "headset", 0xFFA0, -1, l => Centurion(l, [0x50, 0x23]), "0B45 Logitech PRO X 3 LIGHTSPEED;0B18 Logitech G522 LIGHTSPEED;0B35 Logitech Astro A20 X"),
             .. List(Logitech, "headset", 0xFF32, -1, AstroA50, "0B1C Logitech Astro A50;0B0B Logitech Astro A50 X"),
+
+            .. List(Razer, "headset", 0xFF00, -1, l => RazerPa(l, false), "0555 Razer BlackShark V2 Pro;0556 Razer BlackShark V2 Pro;0A49 Razer BlackShark V2 Pro"),
+            .. List(Razer, "headset", 0xFF00, -1, l => RazerPa(l, true), "053A Razer Barracuda Pro"),
+            .. List(Razer, "headset", 0xFF00, -1, BlackShark2020, "0528 Razer BlackShark V2 Pro"),
+            .. List(Razer, "headset", 0xFF14, -1, l => RazerMtk(l, 0x80), "0565 Razer BlackShark V2 HyperSpeed;056C Razer Kraken V4;0588 Razer Kraken Kitty V3 Pro;0574 Razer Barracuda X Chroma"),
+            .. List(Razer, "headset", 0xFF14, -1, l => RazerMtk(l, 0), "056E Razer BlackShark V2 HyperSpeed;056B Razer Kraken V4;0567 Razer Kraken V4 Pro;0587 Razer Kraken Kitty V3 Pro"),
+            .. List(Razer, "headset", 0, -1, l => RazerMtk(l, 0x80), "0568 Razer Kraken V4 Pro"),
         ];
     }
 
@@ -140,6 +151,27 @@ static class Models
     static Level? HyperX51(ILink l) =>
         l.Ask([0x51], r => r.Length >= 6 && r[0] == 0x51) is { } r && r[4] > 0 ? Ok(r[4], r[5] is 1 or 2) : null;
 
+    /// <summary>Yalnızca voltaj bildirir, yüzde yaklaşıktır. Şarjdayken voltaj doluluğu göstermediği için okunmaz.</summary>
+    static Level? CloudFlight(ILink l)
+    {
+        if (l.Ask([0x21, 0xFF, 0x05], r => r.Length >= 15 && r[0] == 0x21 && r[2] == 0x05, 1000) is not { } r) return null;
+        double v = r[3] << 8 | r[4];
+        if (v is < 3000 or > 4107) return null;
+        var p = v <= 3648 ? 0.00125 * v : v > 3975 ? 100 : 0.00000002547505 * Math.Pow(v, 4) - 0.0003900299 * Math.Pow(v, 3) + 2.238321 * v * v - 5706.256 * v + 5452299.0;
+        return new((int)Math.Round(Math.Clamp(p, 0, 100)), false, true);
+    }
+    /// <summary>Eski Kingston alıcılarının uzun isteği.</summary>
+    static Level? CloudFlightS(ILink l)
+    {
+        byte[]? Ask(byte c)
+        {
+            var q = new byte[62];
+            new byte[] { 0x06, 0, 2, 0, 0x9A, 0, 0, 0x68, 0x4A, 0x8E, 0x0A, 0, 0, 0, 0xBB, c }.CopyTo(q, 0);
+            return l.Ask(q, r => r.Length >= 8 && r[0] == 0x0B && r[2] == 0xBB && r[3] == c, 1000);
+        }
+        return Ask(0x02) is { } r && (r[5] | r[6]) != 0 ? Ok(r[7], Ask(0x03) is { } c && c[4] is 1 or 2) : null;
+    }
+
     // ---- JBL ----
 
     static Level? JblV3(ILink l)
@@ -160,4 +192,89 @@ static class Models
         l.Ask([0x50, 0x23, 0x0B, 0, 3, 0x1A, 0, 3, 0, 7, 0x0A], r => r.Length >= 14 && r[0] == 0x50 && r[1] == 0x23 && r[2] == 0x0B && r[5] == 0x10, 1500) is { } r && r[12] > 0 ? Ok(r[12], r[13] == 2) : null;
     static Level? AstroA50(ILink l) =>
         l.Ask([0x02, 0x0C, 3, 0, 6, 0x0C], r => r.Length >= 9 && r[0] == 2 && r[1] == 0x0C && r[4] == 6) is { } r ? Ok(r[6], r[8] != 0) : null;
+
+    /// <summary>Yeni Logitech kulaklıkları: önce alıcıya köprünün, sonra kulaklığa pil özelliğinin yeri sorulur.</summary>
+    public static Level? Centurion(ILink l, byte[] prefix)
+    {
+        byte[]? Ask(byte[] payload, Func<byte[], bool> match)
+        {
+            var q = new byte[64];
+            prefix.CopyTo(q, 0);
+            q[prefix.Length] = (byte)(payload.Length + 1);
+            payload.CopyTo(q, prefix.Length + 2);
+            byte[]? found = null;
+            l.Ask(q, r =>
+            {
+                var at = prefix.Length;
+                if (r.Length < at + 2 || !r.AsSpan(0, at).SequenceEqual(prefix) || r[at] < 2 || r[at + 1] != 0 || at + 1 + r[at] > r.Length) return false;
+                var p = r[(at + 2)..(at + 1 + r[at])];
+                if (!match(p)) return false;
+                found = p;
+                return true;
+            }, 1000);
+            return found;
+        }
+        // Köprü yanıtı: [0] köprü, [1] 1x, [5] özellik, [6] işlev, ardından değer. Alıcının "aldım" yanıtı kısa olduğundan elenir.
+        byte[]? Through(byte bridge, byte feature, params byte[] more) =>
+            Ask([bridge, 0x11, 0, (byte)(3 + more.Length), 0, feature, 1, .. more], p => p.Length >= 8 && p[0] == bridge && p[1] == 0x10 && p[4] == 0 && (p[5] == feature && p[6] == 1 || p[5] == 0xFF)) is { } p && p[5] == feature ? p[7..] : null;
+
+        if (Ask([0, 1, 0, 3], p => p.Length >= 3 && p[0] == 0 && p[1] == 1) is not { } b || b[2] == 0) return null;
+        if (Through(b[2], 0, 1, 4) is not { } f || f[0] == 0) return null;
+        return Through(b[2], f[0]) is { } v ? Ok(v[0], v.Length >= 3 && v[2] is >= 1 and <= 3) : null;
+    }
+    /// <summary>Pil özelliğini listelemeyen eski yazılımlar için sabit istek.</summary>
+    static Level? ProX2(ILink l) =>
+        l.Ask([0x51, 8, 0, 3, 0x1A, 0, 3, 0, 4, 0x0A], r => r.Length >= 13 && r[0] == 0x51 && r[1] == 0x0B && r[8] == 4, 1000) is { } r ? Ok(r[10], r[12] is 1 or 2) : null;
+
+    // ---- Razer kulaklıkları ----
+
+    /// <summary>Soru, alıcının kulaklığa iletmesi için geçici olarak açılan kanaldan gider; iş bitince kanal kapatılır.</summary>
+    public static Level? RazerPa(ILink l, bool barracuda)
+    {
+        byte[] Frame(byte length, byte group, byte type, byte command, byte value = 0)
+        {
+            var q = new byte[64];
+            (barracuda ? [1, 0x80, length, 0x50, 0x41, group, 8, type, command, value] : new byte[] { 2, 0x80, length, 0, 0, 0x50, 0x41, group, 0, type, command, value }).CopyTo(q, 0);
+            return q;
+        }
+        void Remote(bool on) { l.Send(Frame(7, 0x0E, 2, 0xE1, on ? (byte)1 : (byte)0)); Thread.Sleep(35); }
+        var at = barracuda ? 13 : 12;
+        byte? Ask(byte command)
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                Remote(true);
+                if (l.Ask(Frame(8, 8, 3, command), r => r.Length > at + 3 && r[0] == (barracuda ? 1 : 2) && r[at] == command && r[at + 1] == 1 && r[at + 2] > 0, 200) is { } r) return r[at + 3];
+            }
+            return null;
+        }
+        try { return Ask(0x21) is { } level ? Ok(level, Ask(0x2A) is > 0) : null; }
+        finally { Remote(false); }
+    }
+    static Level? BlackShark2020(ILink l)
+    {
+        var q = new byte[64];
+        new byte[] { 0xFF, 0x0A, 0, 0xFD, 4, 0x12, 0xF1, 2, 5 }.CopyTo(q, 0);
+        if (!l.SetFeature(q)) return null;
+        for (var i = 0; i < 6; i++)
+        {
+            Thread.Sleep(100);
+            if (l.GetFeature(0xFF, 64) is not { Length: >= 15 } r || !r.AsSpan(0, 9).SequenceEqual(new byte[] { 0xFF, 0x0F, 5, 0xFE, 0x12, 4, 0x1F, 8, 5 })) continue;
+            return (r[12] | r[13]) != 0 && r[14] <= 100 ? new(r[14], r[11] == 9, true) : null; // voltaj 0: kulaklık kapalı
+        }
+        return null;
+    }
+    public static Level? RazerMtk(ILink l, byte target)
+    {
+        byte? Ask(byte command, byte turn)
+        {
+            var q = new byte[64];
+            (q[0], q[2], q[6], q[9], q[10]) = (2, (byte)(0x60 | turn), 4, target, command);
+            for (var i = 0; i < 62; i++) q[62] ^= q[i];
+            return l.Ask(q, r => r.Length >= 14 && r[0] == 2 && (r[2] & 31) == turn && r[8] == 0x80 && (r[9] == target || target == 0 && r[9] == 0x80) && r[10] == command && r[11] == 1 && r[12] > 0, 1000) is { } r ? r[13] : null;
+        }
+        if (Ask(0x21, 0) is not { } level) return null;
+        Thread.Sleep(20);
+        return Ok(level, Ask(0x2A, 1) is 1);
+    }
 }

@@ -46,4 +46,4 @@ Uygulama donanımı yalnızca okur, ayarını değiştirmez. Oluşturduğu dosya
 
 UDF biçimi için başvurulan: [uyap-udf](https://github.com/feelere/uyap-udf) (MIT)
 
-Pil protokolleri için başvurulanlar: [openrazer](https://github.com/openrazer/openrazer), [battery-widget](https://github.com/frpmneto/battery-widget), [HaloBattery](https://github.com/HeyOkay/HaloBattery), [HeadsetControl](https://github.com/Sapd/HeadsetControl), [Solaar](https://github.com/pwr-Solaar/Solaar), [rivalcfg](https://github.com/flozz/rivalcfg), [OpenLinkHub](https://github.com/jurkovic-nikola/OpenLinkHub)
+Pil protokolleri için başvurulanlar: [openrazer](https://github.com/openrazer/openrazer), [battery-widget](https://github.com/frpmneto/battery-widget), [HaloBattery](https://github.com/HeyOkay/HaloBattery), [HeadsetControl](https://github.com/Sapd/HeadsetControl), [HyperHeadset](https://github.com/LennardKittner/HyperHeadset), [Solaar](https://github.com/pwr-Solaar/Solaar), [rivalcfg](https://github.com/flozz/rivalcfg), [OpenLinkHub](https://github.com/jurkovic-nikola/OpenLinkHub)

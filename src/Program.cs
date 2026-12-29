@@ -465,6 +465,21 @@ static class Program
         Same(Of(0x1B1C, 0x0A55, q => [0x64, 0, 0x80 | 66, 0xB1, 1]), new(66, false), "Corsair Void");
         Same(Of(0x03F0, 0x05B7, q => q[1] == 0x89 ? [0x66, 0x89, 0x0F, 0xA0, 73] : [0x66, 0x8A, 1]), new(73, true), "HyperX Cloud III");
         Same(Of(0x03F0, 0x05B7, q => [0x66, q[1], 0, 0, 0]), null, "HyperX kapalı");
+        // Aynı kulaklığın farklı alıcıları aynı dili konuşur
+        foreach (var pid in new[] { 0x02CC, 0x06BE })
+            Same(Of(0x03F0, pid, q => q[0] == 0x0C ? [0x0C, 2, 3, 1, 0, q[5], q[5] switch { 2 => 2, 6 => 68, _ => 0 }] : null), new(68, false), "HyperX Cloud III S");
+        Same(Of(0x0951, 0x16EA, q => [0x0B, 0, 0xBB, q[15], 1, 0x0F, 0xA0, 55]), new(55, true), "Cloud Flight S");
+        Same(Of(0x0951, 0x1723, q => [0x21, 0xFF, 5, 0x0F, 0xA0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), new(100, false, true), "Cloud Flight");
+        // Yeni Logitech kulaklıkları: köprü 3, pil özelliği 5; ilk satır "aldım" yanıtıdır, atlanmalı
+        foreach (var (pid, prefix) in new[] { (0x0AF7, new byte[] { 0x51 }), (0x0B18, new byte[] { 0x50, 0x23 }) })
+        {
+            byte[] Reply(params byte[] p) => [.. prefix, (byte)(p.Length + 1), 0, .. p, 0, 0, 0];
+            Same(Of(0x046D, pid, q => { var p = q[(prefix.Length + 2)..]; return p[0] == 0 ? Reply(0, 1, 3) : p[5] == 0 ? Reply(3, 0x10, 0, 4, 0, 0, 1, 5) : p[5] == 5 ? Reply(3, 0x10, 0, 6, 0, 5, 1, 93, 0, 1) : null; }), new(93, true), "Logitech kulaklığı");
+            Same(Of(0x046D, pid, q => q[prefix.Length + 2] == 0 ? Reply(0, 1, 3) : Reply(3, 0x11)), null, "Logitech kulaklığı kapalı");
+        }
+        Same(Of(0x1532, 0x0555, q => q[10] is 0x21 or 0x2A ? [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, q[10], 1, 1, q[10] == 0x21 ? (byte)80 : (byte)0, 0] : null), new(80, false), "BlackShark V2 Pro");
+        Same(Of(0x1532, 0x053A, q => q[8] is 0x21 or 0x2A ? [1, 0, 0, 0x50, 0x49, 0, 0, 0, 0, 0, 0, 0, 0, q[8], 1, 1, q[8] == 0x21 ? (byte)34 : (byte)1, 0] : null), new(34, true), "Barracuda Pro");
+        Same(Of(0x1532, 0x0565, q => [2, 2, q[2], 0, 0, 0, 5, 0, 0x80, 0x80, q[10], 1, 1, q[10] == 0x21 ? (byte)45 : (byte)0]), new(45, false), "BlackShark V2 HyperSpeed");
         Same(Of(0x03F0, 0x098D, q => q[2] switch { 3 => [0x21, 0xBB, 3, 2], 0x0B => [0x21, 0xBB, 0x0B, 81], _ => [0x21, 0xBB, 0x0C, 0] }), new(81, false), "Cloud Alpha");
         Same(Of(0x0ECB, 0x205C, q => q[0] == 0x68 ? [0x68, 1] : [0x49, 44]), new(44, false), "JBL 610");
         Same(Of(0x0ECB, 0x2125, q => [0x86, 0, 0xDD, 1, 0, 1, 0, 0, 0, 0, 0, 0x0D, 0, 1, 0, 0x80 | 70]), new(70, true), "JBL 650");
@@ -495,6 +510,7 @@ static class Program
         }), 0x1BDC);
         Check(string.Join("|", corsair.Select(b => $"{b.Name} {b.Kind} {b.Percent} {b.Charging}")) == "Corsair M65 RGB Ultra Wireless mouse 64 False|Corsair K100 Air Wireless keyboard 100 True", "Corsair alıcısı");
         var virtuoso = Corsair.ReadDevice(new FakeLink(q => q[1] != 9 ? null : q[3] == 0x0F ? [1, 1, 2, 0, 0x20, 3] : q[3] == 0x10 ? [1, 1, 2, 0, 2, 0] : [1, 1, 2, 5, 0, 0]), 0x0A64);
+        Check(Corsair.ReadDevice(new FakeLink(q => q[1] == 9 && q[3] == 0x0F ? [1, 1, 2, 0, 0x20, 3] : null), 0x0A6B) is [{ Percent: 80, Name: "Corsair HS80 RGB Wireless" }], "Corsair HS80");
         Check(virtuoso is [{ Percent: 80, Kind: "headset", Charging: false }], "Corsair kulaklığı");
 
         var pad = new byte[64]; pad[0] = 1; pad[53] = 0x17;

@@ -530,6 +530,7 @@ function toggle(key, name, info, more) {
     h('button', { class: 'switch', role: 'switch', id: 's-' + key, 'aria-checked': String(on), 'aria-labelledby': 't-' + key, onclick: () => send(`set:${key}:${on ? 0 : 1}`) }));
 }
 const redraw = () => { app.view = null; draw(); };
+const mute = () => app.battery.filter(b => b.online && (b.percent === null || b.percent === undefined)).map(b => b.name);
 // Her parça bir satır: solda adı, sağında seçenekleri. Başlıkta yazan, seçenekte tekrar edilmez.
 function itemPicker(list, chosen, max) {
   const names = { tool: T('Araçlar'), time: T('Saat ve tarih'), fps: T('Oyun'), cpu: T('İşlemci'), gpu: T('Ekran kartı'), mem: T('Bellek'), board: T('Anakart'), net: T('İnternet'), disk: T('Disk sıcaklığı'), fan: T('Fanlar'), power: T('Pil'), bat: T('Cihaz pilleri') };
@@ -548,6 +549,7 @@ function itemPicker(list, chosen, max) {
   })),
     locked ? h('p', { class: 'info picknote' }, T('Soluk değerler için işlemci ve anakart sensörleri açık olmalı. '), h('button', { class: 'link', id: 'to-sensors-' + list, onclick: () => open('devices') }, T('Sensör ayarına git'))) : null,
     noClip ? h('p', { class: 'info picknote' }, T('Pano’nun görünmesi için geçmişi açık olmalı. '), h('button', { class: 'link', id: 'to-clip-' + list, onclick: () => open('clip') }, T('Pano’yu aç'))) : null,
+    mute().length ? h('p', { class: 'info picknote' }, T`${mute().join(', ')}: bağlı ama pili okunamıyor, bu yüzden listede yok.`) : null,
     all.some(w => w.key === 'fps') && !chosen.includes('fps') ? h('p', { class: 'info picknote' }, T('FPS yönetici izni ister.')) : null);
 }
 function fpsStatus(...lists) {
@@ -718,7 +720,7 @@ function shapeOf(x) {
   if (app.page === 'guide') base.push(app.settings.island, app.settings.mini, app.settings.clip, app.settings.report);
   if (prefs.includes(app.page)) base.push(app.settings.scene, app.settings.battery, app.battery.length, app.settings.tray, app.settings.autostart, app.settings.theme, app.settings.island, app.settings.mini, ['Corner', 'Island', 'Mini', 'Sound'].map(k => app.settings['notify' + k]));
   if (app.page === 'timer') base.push(app.timers, canNotify(app.settings), app.settings.tray, new Date().getDate());
-  if (['mini', 'island'].includes(app.page)) base.push(app.settings, app.widgets, app.fps, x.fans?.rpm.filter(Boolean).length);
+  if (['mini', 'island'].includes(app.page)) base.push(app.settings, app.widgets, mute(), app.fps, x.fans?.rpm.filter(Boolean).length);
   if (app.page === 'clip') base.push(app.settings.clip, app.settings.clipPaused, app.settings.tray, app.settings.clipDays);
   if (app.page === 'convert') base.push({ ...app.convert, mb: 0 }, tools.open); // sınır değişince sayfa kurulmaz, yoksa o sırada basılan düğme boşa gider
   if (app.page === 'send') { const q = app.send; base.push(q.on, q.waiting, q.notice, q.files, q.results, q.nets, q.net); }
