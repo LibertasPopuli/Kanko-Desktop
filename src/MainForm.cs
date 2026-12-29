@@ -342,6 +342,7 @@ sealed class MainForm : Form
             case "island-place" when parts.Length == 2 && Settings.Places.Contains(parts[1]): _settings.IslandPlace = parts[1]; ApplySettings(); _island?.Resized(); break;
             case "language" when parts.Length == 2 && parts[1] is ("tr" or "en"): SetLanguage(parts[1]); break;
             case "theme" when parts.Length == 2 && parts[1] is ("normal" or "dark" or "night"): _settings.Theme = parts[1]; ApplySettings(); break;
+            case "scene" when parts.Length == 2 && Settings.Scenes.Contains(parts[1]): _settings.Scene = parts[1]; ApplySettings(); break;
             case "tiles" when parts.Length == 2: _settings.TileOrder = [.. parts[1].Split(',', StringSplitOptions.RemoveEmptyEntries).Where(k => k.Length <= 20).Distinct().Take(40)]; ApplySettings(); break;
             case "timer-start" when parts.Length == 3 && double.TryParse(parts[1], System.Globalization.CultureInfo.InvariantCulture, out var seconds): _time.Start((long)(seconds * 1000), parts[2]); break;
             case "timer-pause" when parts.Length == 2: _time.Pause(parts[1]); break;
@@ -447,7 +448,7 @@ sealed class MainForm : Form
         _layoutChanged = true;
         if (!NoticePlace) _notices.DropPassing();
         if (_extraStarted) _extra.Apply(_settings.WantsFps);
-        Post("settings", new { type = "settings", _settings.Theme, _settings.TileOrder, _settings.NotifyCorner, _settings.NotifyIsland, _settings.NotifyMini, _settings.NotifySound, _settings.Tray, _settings.Mini, _settings.Report, _settings.Battery, autostart = Log.Try("Windows ile açılma", false, () => Settings.Autostart), _settings.Games,
+        Post("settings", new { type = "settings", _settings.Theme, _settings.Scene, _settings.TileOrder, _settings.NotifyCorner, _settings.NotifyIsland, _settings.NotifyMini, _settings.NotifySound, _settings.Tray, _settings.Mini, _settings.Report, _settings.Battery, autostart = Log.Try("Windows ile açılma", false, () => Settings.Autostart), _settings.Games,
             _settings.MiniPages, _settings.Island, _settings.IslandSmall, _settings.Pages, Settings.MaxPages, _settings.Clip, _settings.ClipPaused, _settings.ClipDays, _settings.IslandHide, _settings.IslandHideFullscreen, _settings.IslandClear, _settings.MiniClear, _settings.IslandSize, _settings.MiniSize, _settings.IslandPlace, fanNames = _settings.FanNames.ToDictionary(x => x.Key.ToString(), x => x.Value),
             islandScreen = _settings.IslandScreen ?? Screen.PrimaryScreen?.DeviceName, screens = Screen.AllScreens.Select((s, i) => new { id = s.DeviceName, name = L.F($"Monitör {i + 1}, {s.Bounds.Width}×{s.Bounds.Height}{(s.Primary ? L.T(", ana") : "")}") }) });
     }
@@ -766,7 +767,7 @@ sealed class MainForm : Form
         welcome += await Visit("app.first = true; welcome()") + await Visit("document.getElementById('w-first').click()", "kilavuz.png");
         File.WriteAllText(file + ".karsilama.txt", welcome);
         var text = await Visit("open('home')", "ana.png") + await Visit("open('hw')", "donanim.png") + await Visit("open('cpu')") + await Visit("open('sensors')");
-        foreach (var page in new[] { "apps", "battery", "game", "clip", "timer", "notes", "convert", "send", "mini", "island", "settings" }) text += await Visit($"open('{page}')", page is "apps" or "island" ? page + ".png" : null);
+        foreach (var page in new[] { "apps", "battery", "game", "clip", "timer", "notes", "convert", "send", "mini", "island", "settings", "look", "devices" }) text += await Visit($"open('{page}')", page is "apps" or "island" ? page + ".png" : null);
         // Kutu büyüyüp yerine dönmeli.
         text += "\nBUYUME=" + await Visit("open('apps'); document.getElementById('w-hw').click()") + await Visit("document.getElementById('back').click()");
         text += "\nYERINDE=" + await _web.CoreWebView2.ExecuteScriptAsync("app.page + ' ' + document.querySelectorAll('.ghost').length");
@@ -789,6 +790,7 @@ sealed class MainForm : Form
         if (_island is not null && _mini is not null) File.WriteAllText(file + ".medya.txt", "MEDYA: " + await MediaTest(_island, _mini, Path.GetDirectoryName(file)!));
         if (_island is not null && _mini is not null) File.WriteAllText(file + ".koyu.txt", "KOYU: " + await DarkTest(_island, _mini, Path.GetDirectoryName(file)!));
         if (_island is not null && _mini is not null) File.WriteAllText(file + ".ust.txt", "UST: " + await TopTest(_island, _mini, Path.GetDirectoryName(file)!));
+        File.WriteAllText(file + ".manzara.txt", "MANZARA: " + await SceneTest(Path.GetDirectoryName(file)!));
         if (_island is not null && _mini is not null) File.WriteAllText(file + ".yer.txt", "YER: " + await PlaceTest(_island, _mini, Path.GetDirectoryName(file)!));
         File.WriteAllText(file + ".dil.txt", "DIL: " + await LangTest(Path.GetDirectoryName(file)!));
         Quit();
@@ -798,7 +800,7 @@ sealed class MainForm : Form
     async Task<string> DarkTest(Island island, MiniWindow mini, string folder)
     {
         async Task<string> Js(string script) => (await _web.CoreWebView2.ExecuteScriptAsync(script)).Trim('"');
-        async Task<string> Pick(string theme) { await Js($"open('settings'); document.getElementById('theme-{theme}').click()"); await Task.Delay(900); return await Js("document.documentElement.classList.contains('dark') + ' ' + document.getElementById('theme-" + theme + "').getAttribute('aria-pressed')"); }
+        async Task<string> Pick(string theme) { await Js($"open('look'); document.getElementById('theme-{theme}').click()"); await Task.Delay(900); return await Js("document.documentElement.classList.contains('dark') + ' ' + document.getElementById('theme-" + theme + "').getAttribute('aria-pressed')"); }
         static int Light(Overlay o) { o.Redraw(); using var b = new Bitmap(o.LastFrame!); long sum = 0; var n = 0; for (var y = 4; y < b.Height - 4; y += 3) for (var x = 24; x < b.Width - 24; x += 3) { var c = b.GetPixel(x, y); sum += c.R + c.G + c.B; n++; } return (int)(sum / Math.Max(1, n) / 3); }
         // Sayfanın ve pencerelerin hesabı ayrı yazılı: iki taraf aynı rengi bulmalı.
         async Task<bool> Same() { var s = Sky.Now(); var js = await Js("(() => { const c = sky.look(sky.sun(new Date()).alt); return c[0].concat(c[11]).join(' '); })()"); var a = js.Split(' ').Select(int.Parse).ToArray(); var b = new[] { s.Top.R, s.Top.G, s.Top.B, s.Glass.R, s.Glass.G, s.Glass.B }; return a.Length == 6 && a.Zip(b).All(p => Math.Abs(p.First - p.Second) <= 3); }
@@ -863,6 +865,29 @@ sealed class MainForm : Form
         var back30 = Math.Abs(Alpha(island) - a0) <= 2 && Math.Abs(Alpha(mini) - m0) <= 2;
         var ok = adaStill && miniStill && a1 < a0 - 40 && Math.Abs(m1 - m0) <= 2 && Math.Abs(a2 - a1) <= 2 && m2 < m0 - 60 && saved && a3 > 245 && m3 < m0 && m3 > m2 && back30;
         return (ok ? "TAMAM" : "HATA") + $" adaSabit={adaStill} miniSabit={miniStill} ada={a0}>{a1}>{a2}>{a3} mini={m0}>{m1}>{m2}>{m3} kayit={saved} geri={back30} destek={Overlay.Effects}";
+    }
+
+    /// <summary>Otomatik test: her manzara seçilince arkada o çizilmeli ve kaydedilmeli; başka hiçbir ayar değişmemeli.</summary>
+    async Task<string> SceneTest(string folder)
+    {
+        async Task<string> Js(string script) => (await _web.CoreWebView2.ExecuteScriptAsync(script)).Trim('"');
+        var log = ""; var ok = _settings.Scene == "mountain";
+        var before = Settings.Load(); before.Scene = "";
+        foreach (var scene in Settings.Scenes.Skip(1).Append("mountain"))
+        {
+            await Js($"open('look'); document.getElementById('scene-{scene}').click()");
+            await Task.Delay(500);
+            var seen = await Js("[document.querySelector('#scene svg').dataset.scene, document.querySelectorAll('#scene svg').length, document.querySelector('.scenes [aria-pressed=true]').id, document.querySelectorAll('.scenes svg').length, localStorage.getItem('scene')].join(' ')");
+            var after = Settings.Load();
+            var good = seen == $"{scene} 1 scene-{scene} 4 {scene}" && after.Scene == scene;
+            after.Scene = ""; good &= JsonSerializer.Serialize(after) == JsonSerializer.Serialize(before);
+            ok &= good; log += $" {scene}={(good ? "+" : "HATA[" + seen + "]")}";
+            using var full = new MemoryStream();
+            await _web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, full);
+            using var page = Image.FromStream(full); using var small = new Bitmap(page, page.Width / 2, page.Height / 2);
+            small.Save(Path.Combine(folder, $"manzara-{scene}.png"), System.Drawing.Imaging.ImageFormat.Jpeg);
+        }
+        return (ok ? "TAMAM" : "HATA") + log;
     }
 
     /// <summary>Otomatik test: ada altı yerde de ekranda kalmalı, altta yuvarlakları sabit durmalı; boyut çubuğu yalnızca kendi penceresini değiştirmeli; ana pencerenin yeri kaydedilmeli.</summary>
@@ -982,7 +1007,7 @@ sealed class MainForm : Form
         // Uygulamanın kendi yazılarında Türkçe kalmamalı; notlar, pano, dosya ve cihaz adları kullanıcınındır.
         var left = await Js("""
             (() => { const own = ['Türkçe', 'Dosyam'], out = new Set();
-              for (const k of ['hw', 'cpu', 'gpu', 'mem', 'disk', 'fans', 'net', 'battery', 'sensors', 'parts', 'game', 'timer', 'mini', 'island', 'settings']) { open(k);
+              for (const k of ['hw', 'cpu', 'gpu', 'mem', 'disk', 'fans', 'net', 'battery', 'sensors', 'parts', 'game', 'timer', 'mini', 'island', 'settings', 'look', 'devices']) { open(k);
                 const w = document.createTreeWalker(document.body, 4);
                 while (w.nextNode()) { const e = w.currentNode.parentElement, t = w.currentNode.data.trim(); if (/SCRIPT|STYLE/.test(e.tagName) || e.closest('.clips') || own.includes(t)) continue; if (/[çğıöşüÇĞİÖŞÜ]|undefined|NaN|\{\d\}/.test(t)) out.add(k + ': ' + t.slice(0, 60)); } }
               open('settings'); return [...out].join(' | '); })()

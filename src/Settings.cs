@@ -80,6 +80,9 @@ sealed class Settings
     public string? Language { get; set; }
     /// <summary>normal, dark ya da night (güneş batınca koyu).</summary>
     public string Theme { get; set; } = "normal";
+    /// <summary>Arka plandaki manzara: mountain, city, sea ya da sky.</summary>
+    public string Scene { get; set; } = "mountain";
+    public static readonly string[] Scenes = ["mountain", "city", "sea", "sky"];
     /// <summary>Uygulamalar sayfasındaki kutuların sırası; boşsa kendi sırası.</summary>
     public List<string> TileOrder { get; set; } = [];
     public int ClipDays { get; set; } = 7;

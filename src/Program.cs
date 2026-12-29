@@ -400,7 +400,7 @@ static class Program
             Check(new NoteDesk(file, () => { }).Items.Count == 0 && File.Exists(file + ".bozuk"), "bozuk not dosyası yedeklenmeli");
         }
         finally { folder.Delete(true); }
-        Check(Settings.Parse("{}").Upgrade() is { MiniSize: 100, IslandSize: 100, IslandPlace: "top", Window: null }, "boyut ve yer güncellemede değişmemeli");
+        Check(Settings.Parse("{}").Upgrade() is { MiniSize: 100, IslandSize: 100, IslandPlace: "top", Window: null, Scene: "mountain", Theme: "normal" }, "boyut ve yer güncellemede değişmemeli");
         Rectangle main = new(0, 0, 1920, 1040), second = new(-1920, 0, 1920, 1080);
         Check(new WindowPlace(-1700, 50, 1300, 800, false) is var there && there.Fit([main, second]) == new Rectangle(-1700, 50, 1300, 800) && there.Fit([main]) == new Rectangle(310, 120, 1300, 800), "pencere: monitör çıkarılınca ana ekrana gelmeli");
         Check(new WindowPlace(5000, 50, 3000, 2000, true).Fit([main]) == main && new WindowPlace(-7, 0, 974, 1047, false).Fit([main]).X == -7, "pencere: ekrana sığmalı, kenara yaslanan yerinde kalmalı");

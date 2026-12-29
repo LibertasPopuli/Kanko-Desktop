@@ -1,6 +1,6 @@
 'use strict';
 // Uygulama dışında, tarayıcıda arayüzü denemek için uydurma veriler.
-{ const seen = new URLSearchParams(location.search).get('seen'); receive({ type: 'app', version: '1.18.0', language: seen === 'ilk' ? new URLSearchParams(location.search).get('dil') : LANG, first: seen === 'ilk', seen: seen === 'ilk' ? null : seen || '1.17.0' }); }
+{ const seen = new URLSearchParams(location.search).get('seen'); receive({ type: 'app', version: '1.19.0', language: seen === 'ilk' ? new URLSearchParams(location.search).get('dil') : LANG, first: seen === 'ilk', seen: seen === 'ilk' ? null : seen || '1.18.0' }); }
 { const at = new URLSearchParams(location.search).get('saat'); if (at) { const [d, m] = at.split(','); const t = new Date(d); if (m) t.setMinutes(+m); const real = sky.update; sky.update = () => real(t); app.clock = () => t; sky.update(); } } // ?saat=2026-06-21T12:00+03:00 manzarayı o ana kurar
 const demoExtras = !location.search.includes('kapali');
 const G = 2 ** 30, wave = (t, p, a, b) => a + (b - a) * (.5 + .35 * Math.sin(t / p) + .15 * Math.sin(t / p * 3.7));

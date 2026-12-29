@@ -164,7 +164,7 @@ const EN = {
 "Windows ile birlikte aç": "Start with Windows",
 "“Tepside çalış” açıkken pencereyi kapatsan da uygulama saatin yanındaki simgede sürer. Ada, mini pencere ve Pano için bunu açman iyi olur.": "With “Run in the tray” on, the app keeps running in the icon next to the clock even when you close the window. It's a good idea for the island, the mini window and Clipboard.",
 "Tamamen kapatmak için simgeye sağ tıklayıp “Çıkış”ı seç.": "To close it completely, right-click the icon and choose “Exit”.",
-"“Görünüm”den uygulamayı koyulaştırabilirsin. “Geceleri koyu” güneş batınca kendiliğinden koyulaştırır.": "You can make the app dark in “Appearance”. “Dark at night” turns dark by itself after sunset.",
+"Ayarlar’daki “Görünüm”den manzarayı seç ve uygulamayı koyulaştır. “Geceleri koyu” güneş batınca kendiliğinden koyulaştırır.": "Under “Appearance” in Settings, choose the scenery and make the app dark. “Dark at night” switches by itself when the sun sets.",
 "Yeni sürüm çıkınca üstte bir şerit görünür. “İndir ve yeniden başlat”a basman yeterli, ayarların ve kayıtların korunur.": "When there's a new version, a bar appears at the top. Just click “Download and restart”. Your settings and data are kept.",
 "Bir seçeneğin yanındaki “?” işareti daha uzun açıklamasını gösterir.": "The “?” next to an option shows a longer explanation.",
 "Ayarları aç": "Open Settings",
@@ -890,5 +890,14 @@ const EN = {
 "Adanın yeri": "Island position",
 "Ada artık altı yerde durabilir: üstte ya da altta, solda, ortada veya sağda. Uygulamalar’da Ada kutusundan seç.": "The island can now sit in six places: at the top or bottom, on the left, in the centre or on the right. Choose one in the Island tile under Apps.",
 "Pencere yerini hatırlar": "The window remembers its place",
-"Kanko’yu nerede ve hangi boyda bıraktıysan orada açılır.": "Kanko opens where you left it, at the same size."
+"Kanko’yu nerede ve hangi boyda bıraktıysan orada açılır.": "Kanko opens where you left it, at the same size.",
+"Ton": "Tone",
+"Manzara": "Scenery",
+"Dağ": "Mountains",
+"Şehir": "City",
+"Deniz": "Sea",
+"Sade gökyüzü": "Plain sky",
+"Arka planı seç: dağ, şehir, deniz ya da sade gökyüzü. Hepsinde güneş ve ay saate göre doğup batar.": "Choose the background: mountains, city, sea or a plain sky. In all of them the sun and moon rise and set with the time.",
+"Daha sade Ayarlar": "Simpler Settings",
+"Seçenekler üç başlığa ayrıldı: Genel, Görünüm ve Donanım. Seçtiklerin aynen duruyor.": "Options are now under three headings: General, Appearance and Hardware. Your choices are unchanged."
 };

@@ -94,6 +94,10 @@ jobs:
           $ust
           foreach ($f in 'saydam-30','saydam-80-100','saydam-0-60') { if (Test-Path test/$f.png) { Show-Image $f } }
           if ($ust -notmatch 'UST: TAMAM') { throw 'Sayfa yuvarlakları ya da saydamlık doğru çalışmıyor' }
+          $manzara = Get-Content test/window.png.manzara.txt -Raw -Encoding utf8
+          $manzara
+          foreach ($f in 'manzara-mountain','manzara-city') { if (Test-Path test/$f.png) { Show-Image $f } }
+          if ($manzara -notmatch 'MANZARA: TAMAM') { throw 'Manzara seçimi doğru çalışmıyor' }
           $yer = Get-Content test/window.png.yer.txt -Raw -Encoding utf8
           $yer
           foreach ($f in 'yer-top','yer-bottom-right','yer-alt','boyut-150','boyut-70') { if (Test-Path test/$f.png) { Show-Image $f } }

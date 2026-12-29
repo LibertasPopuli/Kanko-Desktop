@@ -432,31 +432,40 @@ const pages = {
     return { el: [intro, v.island ? islandPanel(v) : h('button', { class: 'btn main', id: 'island-on', onclick: () => send('set:island:1') }, T('Adayı aç'))], set() {} };
   } },
   guide: { name: T('Yardım'), icon: 'help', build() { return { el: guidePage(), set() {} }; } },
-  settings: { name: T('Ayarlar'), icon: 'gear', build() {
-    const look = (key, name) => h('button', { class: 'tab', id: 'theme-' + key, 'aria-pressed': String((app.settings.theme || 'normal') === key), onclick: () => { app.settings.theme = key; setTheme(key); send('theme:' + key); redraw(); } }, name);
+  settings: { name: T('Genel'), build() {
     const v = app.settings, msg = h('p', { class: 'note' }), check = h('button', { class: 'btn', id: 'update-check', onclick: () => send('check') }, T('Güncelleme denetle')), go = h('button', { class: 'btn main', onclick: () => send('install') }, T('İndir ve yeniden başlat'));
-    const part = (name, ...kids) => h('section', {}, h('h2', {}, name), ...kids);
     return { el: [h('div', { class: 'settings' },
       h('div', { class: 'column' },
-      part(T('Çalışma şekli'),
-        toggle('tray', T('Tepside çalış'), T('Pencereyi kapatınca saatin yanında çalışmaya devam eder.')),
-        toggle('autostart', T('Windows ile birlikte aç'), v.tray ? T('Bilgisayar açılınca tepside sessizce başlar.') : T('Bilgisayar açılınca pencere de açılır.'), v.tray ? null : T('Pencere görünmeden sessizce başlaması için “Tepside çalış” seçeneğini de aç.'))),
-      part(T('Görünüm'), h('div', { class: 'looks', role: 'group', 'aria-label': T('Görünüm') }, look('normal', T('Normal')), look('dark', T('Koyu')), look('night', T('Geceleri koyu'))),
-        h('p', { class: 'info under' }, { dark: T('Uygulama, ada ve mini pencere hep koyu.'), night: T('Güneş batınca koyulaşır, doğunca normale döner.') }[v.theme] || T('Renkler günün saatine göre değişir.'))),
-      part(T('Dil / Language'), h('div', { class: 'looks', role: 'group', 'aria-label': T('Dil / Language') }, [['tr', 'Türkçe'], ['en', 'English']].map(([k, n]) => h('button', { class: 'tab', id: 'lang-' + k, lang: k, 'aria-pressed': String(LANG === k), onclick: () => { if (k !== LANG) setLanguage(k, 'settings'); } }, n)))),
-      part(T('Kablosuz cihazlar'), toggle('battery', T('Pillerini göster'), T('Fare, klavye ve kulaklık gibi cihazların pilini okur, Donanım’da gösterir.'), T('Bluetooth cihazların ve Logitech, Razer, SteelSeries, Corsair, HyperX, JBL gibi markaların USB alıcılı birçok modelinin pili okunur.')),
-        v.battery && !app.battery.length ? h('p', { class: 'note' }, T('Şu anda bağlı kablosuz cihaz bulunamadı.')) : null)),
-      part(T('Bildirimler'), ...notifyPart(v)),
-      part(T('Güncelleme'), msg, h('div', { class: 'actions' }, go, check, h('button', { class: 'btn', id: 'show-news', onclick: () => welcome(true) }, T('Yenilikleri göster')))),
-      extrasCard(),
-      part(T('Hakkında'), h('p', { class: 'note' }, T('Uygulama donanımı yalnızca okur, hiçbir ayarını değiştirmez. İnternete yalnızca güncellemeler ve sürücü kurulumu için bağlanır.')), h('div', { class: 'actions' }, h('button', { class: 'btn', id: 'repo', onclick: () => send('repo') }, T('GitHub sayfasını aç')))))],
+        part(T('Çalışma şekli'),
+          toggle('tray', T('Tepside çalış'), T('Pencereyi kapatınca saatin yanında çalışmaya devam eder.')),
+          toggle('autostart', T('Windows ile birlikte aç'), v.tray ? T('Bilgisayar açılınca tepside sessizce başlar.') : T('Bilgisayar açılınca pencere de açılır.'), v.tray ? null : T('Pencere görünmeden sessizce başlaması için “Tepside çalış” seçeneğini de aç.'))),
+        part(T('Dil / Language'), h('div', { class: 'looks', role: 'group', 'aria-label': T('Dil / Language') }, [['tr', 'Türkçe'], ['en', 'English']].map(([k, n]) => h('button', { class: 'tab', id: 'lang-' + k, lang: k, 'aria-pressed': String(LANG === k), onclick: () => { if (k !== LANG) setLanguage(k, 'settings'); } }, n)))),
+        part(T('Güncelleme'), msg, h('div', { class: 'actions' }, go, check, h('button', { class: 'btn', id: 'show-news', onclick: () => welcome(true) }, T('Yenilikleri göster')))),
+        part(T('Hakkında'), h('p', { class: 'note' }, T('Uygulama donanımı yalnızca okur, hiçbir ayarını değiştirmez. İnternete yalnızca güncellemeler ve sürücü kurulumu için bağlanır.')), h('div', { class: 'actions' }, h('button', { class: 'btn', id: 'repo', onclick: () => send('repo') }, T('GitHub sayfasını aç'))))),
+      part(T('Bildirimler'), ...notifyPart(v)))],
       set() {
         const u = app.update;
         text(msg, T`Yüklü sürüm: ${app.version || T('örnek')}. ${updateText(u)}`); go.hidden = !['available', 'downloading'].includes(u.state); go.disabled = u.state === 'downloading';
         check.disabled = ['checking', 'downloading', 'dev'].includes(u.state);
       } };
   } },
+  look: { name: T('Görünüm'), build() {
+    const pick = (key, now, k, props, ...kids) => h('button', { id: `${key}-${k}`, 'aria-pressed': String(now === k), onclick: () => { app.settings[key] = k; setLook(app.settings); send(`${key}:${k}`); redraw(); }, ...props }, ...kids);
+    const tone = (k, name) => pick('theme', sky.theme, k, { class: 'tab' }, name), scene = (k, name) => pick('scene', sky.scene, k, {}, sky.sample(k), h('span', {}, name));
+    return { el: [h('div', { class: 'column' },
+      part(T('Ton'), h('div', { class: 'looks', role: 'group', 'aria-label': T('Ton') }, tone('normal', T('Normal')), tone('dark', T('Koyu')), tone('night', T('Geceleri koyu'))),
+        h('p', { class: 'info under' }, { dark: T('Uygulama, ada ve mini pencere hep koyu.'), night: T('Güneş batınca koyulaşır, doğunca normale döner.') }[sky.theme] || T('Renkler günün saatine göre değişir.'))),
+      part(T('Manzara'), h('div', { class: 'scenes', role: 'group', 'aria-label': T('Manzara') }, scene('mountain', T('Dağ')), scene('city', T('Şehir')), scene('sea', T('Deniz')), scene('sky', T('Sade gökyüzü')))))], set() {} };
+  } },
+  devices: { name: T('Donanım'), build() {
+    return { el: [h('div', { class: 'settings' }, extrasCard(),
+      part(T('Kablosuz cihazlar'), toggle('battery', T('Pillerini göster'), T('Fare, klavye ve kulaklık gibi cihazların pilini okur, Donanım’da gösterir.'), T('Bluetooth cihazların ve Logitech, Razer, SteelSeries, Corsair, HyperX, JBL gibi markaların USB alıcılı birçok modelinin pili okunur.')),
+        app.settings.battery && !app.battery.length ? h('p', { class: 'note' }, T('Şu anda bağlı kablosuz cihaz bulunamadı.')) : null))], set() {} };
+  } },
 };
+const part = (name, ...kids) => h('section', {}, h('h2', {}, name), ...kids);
+// Ayarlar'ın alt başlıkları; hepsi aynı cam kutuda açılır.
+const prefs = ['settings', 'look', 'devices'];
 
 function clipTime(t) {
   const d = new Date(t), clock = d.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' });
@@ -519,7 +528,7 @@ function itemPicker(list, chosen, max) {
       return h('label', { class: w.sensors && locked || w.key === 'clip' && noClip ? 'off' : null }, h('input', { type: 'checkbox', id: `i-${list}-${w.key}`, checked: on, disabled: !on && max && chosen.length >= max, onchange: e => send(`item:${list}:${e.target.checked ? 1 : 0}:${w.key}`) }), w.name + example(w));
     })));
   })),
-    locked ? h('p', { class: 'info picknote' }, T('Soluk değerler için işlemci ve anakart sensörleri açık olmalı. '), h('button', { class: 'link', id: 'to-sensors-' + list, onclick: () => open('settings') }, T('Sensör ayarına git'))) : null,
+    locked ? h('p', { class: 'info picknote' }, T('Soluk değerler için işlemci ve anakart sensörleri açık olmalı. '), h('button', { class: 'link', id: 'to-sensors-' + list, onclick: () => open('devices') }, T('Sensör ayarına git'))) : null,
     noClip ? h('p', { class: 'info picknote' }, T('Pano’nun görünmesi için geçmişi açık olmalı. '), h('button', { class: 'link', id: 'to-clip-' + list, onclick: () => open('clip') }, T('Pano’yu aç'))) : null,
     all.some(w => w.key === 'fps') && !chosen.includes('fps') ? h('p', { class: 'info picknote' }, T('FPS yönetici izni ister.')) : null);
 }
@@ -631,11 +640,11 @@ function banner() {
 function nav() {
   const link = (k, name, on, pic) => h('button', { id: 'n-' + k, 'aria-label': name, 'aria-current': on && 'page', onclick: () => open(k) }, icon(pic), h('span', {}, name));
   document.getElementById('links').replaceChildren(link('home', T('Genel bakış'), app.page === 'home', 'home'), link('apps', T('Uygulamalar'), app.page === 'apps' || !!appOf(app.page), 'grid'));
-  document.getElementById('ends').replaceChildren(link('guide', T('Yardım'), app.page === 'guide', 'help'), link('settings', T('Ayarlar'), app.page === 'settings', 'gear'));
+  document.getElementById('ends').replaceChildren(link('guide', T('Yardım'), app.page === 'guide', 'help'), link('settings', T('Ayarlar'), prefs.includes(app.page), 'gear'));
 }
 const isRoot = k => k === 'home' || k === 'apps';
 function open(k) {
-  const page = document.getElementById('page'), held = document.activeElement?.id, same = appOf(k) && appOf(k) === appOf(app.page);
+  const page = document.getElementById('page'), held = document.activeElement?.id, same = appOf(k) && appOf(k) === appOf(app.page) || prefs.includes(k) && prefs.includes(app.page);
   if (isRoot(k)) app.root = k; else if (!same) app.tile = null;
   app.page = k; app.view = null; nav(); draw();
   document.querySelector('main').scrollTop = 0; const body = document.getElementById('body'); if (body) body.scrollTop = 0;
@@ -676,10 +685,10 @@ addEventListener('pointerdown', e => { if (e.button === 0 && e.target.matches?.(
 
 /** Uygulama, yardım ve ayar sayfalarının ortak cam kutusu. */
 function sheet(kids) {
-  const own = appOf(app.page), top = own ? apps[own] : pages[app.page];
+  const own = appOf(app.page), set = prefs.includes(app.page), top = own ? apps[own] : set ? { name: T('Ayarlar'), icon: 'gear' } : pages[app.page];
   return h('section', { class: 'g sheet', id: 'sheet', 'aria-labelledby': 'sheet-title' },
     h('header', {}, h('button', { class: 'round', id: 'back', 'aria-label': T('Geri'), onclick: shrink }, icon('back')), icon(top.icon), h('h1', { id: 'sheet-title' }, top.name), top.key ? flip(top.key) : null),
-    own === 'hw' ? tabRow(T('Donanım bölümleri'), hardware.filter(k => k === app.page || present(k)).map(k => [k, pages[k].name]), app.page, open) : null,
+    own === 'hw' ? tabRow(T('Donanım bölümleri'), hardware.filter(k => k === app.page || present(k)).map(k => [k, pages[k].name]), app.page, open) : set ? tabRow(T('Ayarlar'), prefs.map(k => [k, pages[k].name]), app.page, open) : null,
     h('div', { class: 'body', id: 'body' }, kids));
 }
 // Sayfa yalnızca donanım yapısı değişince baştan kurulur; aksi halde değerler yerinde güncellenir.
@@ -690,7 +699,7 @@ function shapeOf(x) {
   if (app.page === 'apps') base.push(app.settings.clip, app.settings.report, app.settings.mini, app.settings.island, app.settings.tileOrder);
   if (app.page === 'notes') base.push(app.note?.id, !app.note && app.notes.items.length > 0);
   if (app.page === 'guide') base.push(app.settings.island, app.settings.mini, app.settings.clip, app.settings.report);
-  if (app.page === 'settings') base.push(app.settings.battery, app.battery.length, app.settings.tray, app.settings.autostart, app.settings.theme, app.settings.island, app.settings.mini, ['Corner', 'Island', 'Mini', 'Sound'].map(k => app.settings['notify' + k]));
+  if (prefs.includes(app.page)) base.push(app.settings.scene, app.settings.battery, app.battery.length, app.settings.tray, app.settings.autostart, app.settings.theme, app.settings.island, app.settings.mini, ['Corner', 'Island', 'Mini', 'Sound'].map(k => app.settings['notify' + k]));
   if (app.page === 'timer') base.push(app.timers, canNotify(app.settings), app.settings.tray, new Date().getDate());
   if (['mini', 'island'].includes(app.page)) base.push(app.settings, app.widgets, app.fps, x.fans?.rpm.filter(Boolean).length);
   if (app.page === 'clip') base.push(app.settings.clip, app.settings.clipPaused, app.settings.tray, app.settings.clipDays);
@@ -726,7 +735,7 @@ function receive(m) {
     if (!document.hidden) draw();
   } else if (m.type === 'inventory') { app.inventory = m.devices; draw(); }
   else if (m.type === 'app') { app.version = m.version; app.seen = m.seen; app.first = m.first; app.language = m.language; if (!app.settled) { app.settled = true; const back = sessionStorage.getItem('back'); sessionStorage.removeItem('back'); if (back) open(back); welcome(); } }
-  else if (m.type === 'settings') { app.settings = m; setTheme(m.theme); moveFanNames(); draw(); }
+  else if (m.type === 'settings') { app.settings = m; setLook(m); moveFanNames(); draw(); }
   else if (m.type === 'widgets') { app.widgets = m.items; draw(); }
   else if (m.type === 'fps') { app.fps = m; draw(); }
   else if (m.type === 'battery') { app.battery = m.devices.map(b => ({ ...b, name: T(b.name) })); draw(); }
@@ -749,7 +758,11 @@ function receive(m) {
 /** Sayfa yeni dille baştan yüklenir, back sayfasına dönülür. */
 function setLanguage(k, back) { if (back) sessionStorage.setItem('back', back); if (host) send('language:' + k); else location.search = '?dil=' + k; }
 // Son görünüm burada da durur ki açılışta ayarlar gelene dek ekran parlamasın.
-function setTheme(t) { if (sky.theme === (t || 'normal')) return; sky.theme = t; localStorage.setItem('theme', sky.theme); sky.update(); }
+function setLook(v) {
+  const was = sky.theme + sky.scene; sky.theme = v.theme; sky.scene = v.scene;
+  if (was === sky.theme + sky.scene) return;
+  localStorage.setItem('theme', sky.theme); localStorage.setItem('scene', sky.scene); sky.update();
+}
 // 1.2 ve öncesinde fan adları tarayıcı deposundaydı; bir kez ayarlara taşınır.
 function moveFanNames() {
   for (let i = 0; i < 10; i++) {
@@ -757,7 +770,7 @@ function moveFanNames() {
     if (old) { localStorage.removeItem('fan' + i); if (!app.settings.fanNames?.[i]) send(`fan-name:${i}:${old}`); }
   }
 }
-sky.theme = localStorage.getItem('theme'); app.remind = freshForm(); sky.update(); nav(); draw();
+sky.theme = localStorage.getItem('theme'); sky.scene = localStorage.getItem('scene'); app.remind = freshForm(); sky.update(); nav(); draw();
 setInterval(() => { if (!document.hidden) sky.update(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { sky.update(); draw(); } });
 if (host) { host.addEventListener('message', e => receive(e.data)); send('ready'); }
