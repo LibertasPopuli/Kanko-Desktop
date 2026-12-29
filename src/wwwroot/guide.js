@@ -2,6 +2,7 @@
 // "Nasıl kullanılır" ve "Bu sürümde yeni" içerikleri.
 // Yeni sürümde: kayda değer yenilik varsa news'in başına ekle, ilgili bölümü de guide'da güncelle. Yalnızca hata düzelten sürüm buraya yazılmaz, ekran da çıkmaz.
 const news = [
+  { version: '1.20.0', items: [[T('Yeni Genel bakış'), T('Büyük saat, tarih ve tek satır durum. Bir terslik olursa orada yazar, basınca ayrıntısı açılır.')], [T('Gerekince çıkan kartlar'), T('Yaklaşan hatırlatıcı, çalışan geri sayım, çalan müzik ya da video ve azalan cihaz pili altta belirir, işi bitince kaybolur.')], [T('Sıcaklıklar ve grafikler'), T('Hepsi eskisi gibi Uygulamalar’daki Donanım kutusunda.')]] },
   { version: '1.19.0', items: [[T('Manzara'), T('Arka planı seç: dağ, şehir, deniz ya da sade gökyüzü. Hepsinde güneş ve ay saate göre doğup batar.')], [T('Daha sade Ayarlar'), T('Seçenekler üç başlığa ayrıldı: Genel, Görünüm ve Donanım. Seçtiklerin aynen duruyor.')]] },
   { version: '1.18.0', items: [[T('Boyut'), T('Ada ve Mini pencere kutularındaki çubukla her birini ayrı ayrı büyüt ya da küçült.')], [T('Adanın yeri'), T('Ada artık altı yerde durabilir: üstte ya da altta, solda, ortada veya sağda. Uygulamalar’da Ada kutusundan seç.')], [T('Pencere yerini hatırlar'), T('Kanko’yu nerede ve hangi boyda bıraktıysan orada açılır.')]] },
   { version: '1.17.0', items: [[T('Sayfa yuvarlakları üstte'), T('Adada ve mini pencerede sayfa değiştirme yeri artık üstte ve sabit. Sayfa uzayıp kısalsa da fareyi oynatman gerekmez.')], [T('Saydamlık'), T('Ada ve Mini pencere kutularındaki çubukla her birinin saydamlığını ayrı ayarla.')]] },
@@ -22,9 +23,9 @@ const news = [
 const sceneIsland = (at, body) => h('div', { class: 'isl' }, h('div', { class: 'isl-tabs' }, [T('Genel'), T('Pano'), T('Dönüştür'), T('Medya')].map((n, i) => i === at ? h('span', {}, n) : h('i'))), body);
 const sceneValues = list => h('div', { class: 'isl-values' }, list.map(([k, v]) => h('div', {}, h('small', {}, k), h('b', {}, v))));
 const guide = {
-  home: { name: T('Genel bakış'), lead: T('Uygulamayı açınca gördüğün ekran. Bilgisayarın durumunu bir bakışta gösterir.'),
-    scene: () => h('div', { class: 'sc-home' }, h('strong', {}, '54°'), h('span', {}, T('İşlemci serin, ekran kartı 47 derece'))),
-    steps: [T('Büyük sayı işlemcinin sıcaklığıdır. Ek sensörler kapalıysa yerine ekran kartının sıcaklığı görünür.'), T('Bir parça çok ısınırsa, disk dolmak üzereyse ya da kablosuz bir cihazın pili azalırsa sağ üstte uyarı çıkar. Uyarıya basınca ayrıntısı açılır.'), T('Kutulardan birine basınca kutu büyür ve ayrıntısını gösterir.')],
+  home: { name: T('Genel bakış'), lead: T('Uygulamayı açınca gördüğün ekran. Saat, tarih ve bilgisayarın durumu hep burada.'),
+    scene: () => h('div', { class: 'sc-home' }, h('strong', {}, '10:24'), h('span', {}, T('Her şey yolunda'))),
+    steps: [T('Tarihin altındaki satır bilgisayarın durumudur. Bir parça çok ısınırsa, bellek ya da disk dolmak üzereyse orada yazar. Yazıya basınca ayrıntısı açılır.'), T('Kartlar yalnızca gerekince altta çıkar: bir hafta içindeki ilk hatırlatıcı, çalışan geri sayım, çalan müzik ya da video ve pili azalan cihaz.'), T('Sıcaklıkları ve grafikleri görmek için Uygulamalar’daki Donanım kutusunu aç.')],
     notes: [T('Arkadaki güneş ve ay bilgisayarının saatini izler: güneş öğlene doğru yükselir, batınca ay çıkar. Doğuş ve batış saatleri yaklaşıktır.')],
     go: () => [T('Genel bakışı aç'), () => open('home')] },
   apps: { name: T('Uygulamalar'), lead: T('Kanko’nun bütün araçları tek sayfada, her biri kendi kutusunda.'),

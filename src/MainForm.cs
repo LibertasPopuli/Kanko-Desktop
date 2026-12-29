@@ -61,7 +61,7 @@ sealed class MainForm : Form
         _clips = new(_smoke is null ? Path.Combine(Settings.DataFolder, "pano") : smoke + ".pano", OnClips);
         _desk = new(_settings, PrintPdf, OnConvert);
         _send = new(_settings, Ui, OnSend, OnArrived);
-        _media = new(() => Ui(() => { _mini?.Redraw(); _island?.Redraw(); }));
+        _media = new(() => Ui(() => { _mini?.Redraw(); _island?.Redraw(); if (Environment.TickCount64 - _mediaAsked < 2500) PostMedia(); }));
         _notices = new(() => { _mini?.Redraw(); _island?.Redraw(); }, NoticeSound);
         _time = new(_smoke is null ? Path.Combine(Settings.DataFolder, "hatirlatici.dat") : smoke + ".hatirlatici", OnTime, Ring);
         _notes = new(_smoke is null ? Path.Combine(Settings.DataFolder, "notlar.dat") : smoke + ".notlar", OnNotes);
@@ -339,6 +339,8 @@ sealed class MainForm : Form
                 if (parts[1] == "mini") { _settings.MiniSize = percent; _mini?.Resized(); } else { _settings.IslandSize = percent; _island?.Resized(); }
                 break;
             case "slide-save": ApplySettings(); break;
+            case "media-watch": WatchMedia(); break;
+            case "media-do" when parts.Length == 2: if (parts[1] == "toggle") _media.Toggle(); else if (parts[1] == "next") _media.Next(); if (Environment.TickCount64 - _mediaAsked < 2500) PostMedia(); break;
             case "island-place" when parts.Length == 2 && Settings.Places.Contains(parts[1]): _settings.IslandPlace = parts[1]; ApplySettings(); _island?.Resized(); break;
             case "language" when parts.Length == 2 && parts[1] is ("tr" or "en"): SetLanguage(parts[1]); break;
             case "theme" when parts.Length == 2 && parts[1] is ("normal" or "dark" or "night"): _settings.Theme = parts[1]; ApplySettings(); break;
@@ -704,6 +706,22 @@ sealed class MainForm : Form
         Ui(() => Notify(L.F($"{finished.Game} raporu"), GameTracker.Summary(finished), "game"));
     }
 
+    // Genel bakış açıkken sayfa saniyede bir sorar; sormayı bırakınca ona bir şey gönderilmez.
+    long _mediaAsked = -10000;
+    (Bitmap? From, string? Data) _mediaArt;
+    void WatchMedia()
+    {
+        var first = Environment.TickCount64 - _mediaAsked > 2500;
+        _mediaAsked = Environment.TickCount64;
+        if (_media.Touch() && first) PostMedia();
+    }
+    void PostMedia()
+    {
+        var n = _media.Now;
+        if (!ReferenceEquals(n?.Art, _mediaArt.From)) _mediaArt = (n?.Art, n?.Art is { } art ? Log.Try("Kapak resmi", null, () => { using var m = new MemoryStream(); art.Save(m, System.Drawing.Imaging.ImageFormat.Jpeg); return Convert.ToBase64String(m.ToArray()); }) : null);
+        Post("media", new { type = "media", app = n?.App, title = n?.Title, artist = n?.Artist, runs = n?.Runs ?? false, canToggle = n?.CanToggle ?? false, canNext = n?.CanNext ?? false, art = _mediaArt.Data });
+    }
+
     void PostReports() => Post("reports", new { type = "reports", active = _games.Active, items = _games.Reports });
 
     async Task UpdateLoop()
@@ -1007,7 +1025,7 @@ sealed class MainForm : Form
         // Uygulamanın kendi yazılarında Türkçe kalmamalı; notlar, pano, dosya ve cihaz adları kullanıcınındır.
         var left = await Js("""
             (() => { const own = ['Türkçe', 'Dosyam'], out = new Set();
-              for (const k of ['hw', 'cpu', 'gpu', 'mem', 'disk', 'fans', 'net', 'battery', 'sensors', 'parts', 'game', 'timer', 'mini', 'island', 'settings', 'look', 'devices']) { open(k);
+              for (const k of ['home', 'hw', 'cpu', 'gpu', 'mem', 'disk', 'fans', 'net', 'battery', 'sensors', 'parts', 'game', 'timer', 'mini', 'island', 'settings', 'look', 'devices']) { open(k);
                 const w = document.createTreeWalker(document.body, 4);
                 while (w.nextNode()) { const e = w.currentNode.parentElement, t = w.currentNode.data.trim(); if (/SCRIPT|STYLE/.test(e.tagName) || e.closest('.clips') || own.includes(t)) continue; if (/[çğıöşüÇĞİÖŞÜ]|undefined|NaN|\{\d\}/.test(t)) out.add(k + ': ' + t.slice(0, 60)); } }
               open('settings'); return [...out].join(' | '); })()
@@ -1169,6 +1187,28 @@ sealed class MainForm : Form
         if (_media.Now is not { } n) return "goruldu=False " + string.Join(" | ", Log.Recent);
         var log = $"goruldu={n.Title.StartsWith("Örnek") && n.Runs && n.Length == 220 && n.Now is > 71 and < 90} kapak={n.Art is not null}";
         Save(island, "ada-medya.png");
+        // Genel bakış: çalan şey ve geri sayım kart olarak çıkmalı, düğmesi çalışmalı, iş bitince kart kaybolmalı.
+        async Task<string> Js(string script) => (await _web.CoreWebView2.ExecuteScriptAsync(script)).Trim('"');
+        await Js("open('home'); send('timer-start:90:Çay'); 1");
+        await Task.Delay(2600);
+        var cards = await Js("[...document.querySelectorAll('.shelf .soon')].map(e => e.id + (e.querySelector('img') ? '+resim ' : ' ') + e.innerText.replace(/\\s+/g, ' ')).join(' / ')");
+        using (var full = new MemoryStream())
+        {
+            await _web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, full);
+            using var page = Image.FromStream(full); using var small = new Bitmap(page, page.Width * 2 / 3, page.Height * 2 / 3);
+            small.Save(Path.Combine(folder, "genel-bakis.png"), System.Drawing.Imaging.ImageFormat.Jpeg);
+        }
+        await Js("document.getElementById('m-toggle').click()"); await Task.Delay(1500);
+        var held = controls.PlaybackStatus == Windows.Media.MediaPlaybackStatus.Paused && await Js("document.getElementById('m-toggle').getAttribute('aria-label')") == "Sürdür";
+        await Js("document.getElementById('m-toggle').click()"); await Task.Delay(1500);
+        held &= controls.PlaybackStatus == Windows.Media.MediaPlaybackStatus.Playing;
+        await Js("document.getElementById('m-next').click()"); await Task.Delay(1000);
+        held &= next == 1; next = 0;
+        foreach (var t in _time.Timers.ToList()) await Js($"send('timer-remove:{t.Id}'); 1");
+        await Task.Delay(800);
+        var gone = await Js("!document.querySelector('.shelf .soon[id^=tile-run]') && !!document.querySelector('.front time').innerText.match(/^\\d\\d:\\d\\d$/) && !!document.querySelector('.state').innerText.trim()");
+        log += $" kart={cards.Contains("Çay 1:2") && cards.Contains("tile-media+resim Örnek Sanatçı Örnek Şarkı")} kartDugme={held} kartGitti={gone == "true"} [{cards}]";
+        await Js("open('hw')");
         await Click(island.HitCenter("media-toggle"));
         log += $" durdu={controls.PlaybackStatus == Windows.Media.MediaPlaybackStatus.Paused && _media.Now?.Runs == false}";
         await Click(island.HitCenter("media-seek"));

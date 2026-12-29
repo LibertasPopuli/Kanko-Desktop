@@ -72,10 +72,15 @@ sealed class MediaHub : IDisposable
 
     public Playing? Now => _now;
 
-    public void Touch()
+    volatile bool _tell; // uzun aradan sonraki ilk okuma, bir şey değişmemiş olsa da bildirilir
+    /// <summary>Bilgi zaten güncelse true; değilse yenisi okunur ve değişiklik olarak bildirilir.</summary>
+    public bool Touch()
     {
         var now = Environment.TickCount64;
-        if (now - Interlocked.Exchange(ref _seen, now) > 2500) _wake.Set();
+        if (now - Interlocked.Exchange(ref _seen, now) <= 2500) return true;
+        _tell = true;
+        _wake.Set();
+        return false;
     }
 
     public void Toggle()
@@ -145,7 +150,7 @@ sealed class MediaHub : IDisposable
             (_chosen, _running, _now) = (null, [], null);
             _commands.Clear();
             Interlocked.Exchange(ref _step, 0);
-            if (before is not null) _changed();
+            if (before is not null || _tell) { _tell = false; _changed(); }
             return;
         }
         // Yeni çalmaya başlayan öne geçer. Durdurulan yerinde kalır ki aynı düğmeyle sürdürülebilsin.
@@ -183,7 +188,7 @@ sealed class MediaHub : IDisposable
         var next = new Playing(MediaApps.Name(app), title, text.Artist ?? "", runs, can.IsPlayPauseToggleEnabled || (runs ? can.IsPauseEnabled : can.IsPlayEnabled), can.IsPreviousEnabled, can.IsNextEnabled, can.IsPlaybackPositionEnabled && length > 0,
             length is > 0 and < 864000 ? length : 0, position, Environment.TickCount64, rate, volume?.Level, volume?.Muted ?? false, at + 1, all.Count, _art);
         _now = next;
-        if (before is null || Math.Abs(before.Now - next.Now) > 1 || before with { Position = 0, Stamp = 0 } != next with { Position = 0, Stamp = 0 }) _changed();
+        if (before is null || _tell || Math.Abs(before.Now - next.Now) > 1 || before with { Position = 0, Stamp = 0 } != next with { Position = 0, Stamp = 0 }) { _tell = false; _changed(); }
     }
 
     // Tarayıcılar kapak resmini başlıktan biraz sonra bildirebiliyor, bu yüzden birkaç kez bakılır.

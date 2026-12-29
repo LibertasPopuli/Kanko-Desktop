@@ -10,6 +10,7 @@ Uygulama imzalı olmadığı için Windows "bilinmeyen yayıncı" uyarısı gös
 
 ## Neler yapar
 
+- Genel bakış: büyük saat, tarih ve tek satır durum; yaklaşan hatırlatıcı, geri sayım, çalan medya ve azalan cihaz pili yalnızca gerekince kart olarak çıkar
 - Ekran kartı: sıcaklık, güç, voltaj, saat hızı, kullanım, fan
 - İşlemci: toplam ve iş parçacığı başına kullanım ve saat hızı
 - Bellek, disk (doluluk, hız, destekleniyorsa sıcaklık) ve ağ

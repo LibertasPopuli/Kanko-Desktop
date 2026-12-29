@@ -1,6 +1,6 @@
 'use strict';
 const host = window.chrome?.webview;
-const app = { notes: { items: [], max: 500 }, note: null, noteQuery: '', timers: { timers: [], reminders: [], waiting: [] }, timerName: '', remind: null, version: '', inventory: null, update: { state: 'checking' }, extras: { state: 'off' }, settings: { games: [] }, widgets: [], fps: { state: 'off' }, battery: [], reports: { items: [] }, clips: [], convert: { files: [], targets: [], results: [], mb: 5 }, send: { files: [], jobs: [], results: [], code: [], nets: [] }, clipQuery: '', clipFound: null, tabs: { island: { at: 'small' }, mini: { at: '' } }, root: 'home', tile: null, hour: [], help: new Set(), guide: 'home', settled: false, history: [], stats: new Map(), page: 'home', view: null, shape: '' };
+const app = { notes: { items: [], max: 500 }, note: null, noteQuery: '', timers: { timers: [], reminders: [], waiting: [] }, timerName: '', remind: null, version: '', inventory: null, update: { state: 'checking' }, extras: { state: 'off' }, settings: { games: [] }, widgets: [], fps: { state: 'off' }, battery: [], reports: { items: [] }, clips: [], convert: { files: [], targets: [], results: [], mb: 5 }, send: { files: [], jobs: [], results: [], code: [], nets: [] }, clipQuery: '', clipFound: null, tabs: { island: { at: 'small' }, mini: { at: '' } }, root: 'home', tile: null, help: new Set(), guide: 'home', settled: false, history: [], stats: new Map(), page: 'home', view: null, shape: '' };
 const send = m => host?.postMessage(m);
 const A = 'var(--a)', B = 'var(--b)';
 const paths = {
@@ -24,6 +24,7 @@ const paths = {
   note: 'M6 3h9l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14.5 3v4.5H19M8.5 12h7M8.5 16h5',
   timer: 'M12 21a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM12 9.5v4l2.5 1.5M10 3h4M12 3v3',
   back: 'M15 5l-7 7 7 7',
+  music: 'M9 18V5.5L19.5 3.5V16M9 18a2.7 2.7 0 1 1-5.4 0A2.7 2.7 0 0 1 9 18zM19.5 16a2.7 2.7 0 1 1-5.4 0 2.7 2.7 0 0 1 5.4 0z',
   qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM7 7h.1M17 7h.1M7 17h.1M14 14h2.5v2.5H14zM20 14v2.5M14 20h2.5M20 20h-.1',
   mini: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM13.5 8.5h4.5v4h-4.5z',
   island: 'M3 5h18M3 5v13a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V5M8.5 5v1.5A1.5 1.5 0 0 0 10 8h4a1.5 1.5 0 0 0 1.5-1.5V5',
@@ -125,7 +126,6 @@ function track(list) {
 
 // Ana ekrandaki tek cümle buradan çıkar. Sıcaklık beş saniye boyunca yüksekse söylenir, anlık sıçramalar söylenmez.
 const full = v => v.used / v.total > .97;
-const known = x => gpu.temp(gpuOf(x)) !== undefined || cpuTemp(x) !== undefined;
 function concerns(x, hist) {
   const out = [], last = hist.slice(-5), held = (get, limit) => last.length === 5 && last.every(p => get(p) >= limit);
   const hot = (id, name, get, limit, hint) => { if (held(get, limit)) out.push({ id, page: id === 'board' ? 'hw' : id, icon: { cpu: 'chip', gpu: 'gpu', board: 'chip', disk: 'disk' }[id], text: T`${name} çok sıcak, ${fmt(get(x))}°.`, hint }); };
@@ -137,7 +137,7 @@ function concerns(x, hist) {
   for (const v of x.volumes) if (full(v)) out.push({ id: 'vol' + v.letter[0], page: 'disk', icon: 'disk', text: T`${v.letter} diski dolmak üzere, ${bytes(v.total - v.used)} boş.`, hint: T('Kullanmadığın dosyaları silebilir ya da başka diske taşıyabilirsin.') });
   const pc = x.power;
   if (pc && !pc.plugged && pc.percent !== null && pc.percent <= 20) out.push({ id: 'pc', page: 'battery', icon: 'battery', text: T`Pil azaldı, %${pc.percent}.`, hint: T('Bilgisayarını prize takman gerekecek.') });
-  app.battery.forEach((b, i) => { if (b.online && !b.charging && b.percent !== null && b.percent <= 20) out.push({ id: 'bat' + i, page: 'battery', icon: b.kind === 'mouse' ? 'mouse' : 'head', text: T`${b.name} pili azaldı, %${b.percent}.`, hint: T('Yakında şarj etmen gerekecek.') }); });
+  app.battery.forEach((b, i) => { if (b.online && !b.charging && b.percent !== null && b.percent <= 20) out.push({ id: 'bat' + i, device: b, page: 'battery', icon: b.kind === 'mouse' ? 'mouse' : 'head', text: T`${b.name} pili azaldı, %${b.percent}.`, hint: T('Yakında şarj etmen gerekecek.') }); });
   return out;
 }
 
@@ -149,7 +149,6 @@ const present = k => { const x = app.history.at(-1); return !x || (k === 'gpu' ?
 const tabRow = (label, list, now, go) => h('div', { class: 'views', role: 'group', 'aria-label': label }, list.map(([k, n]) => h('button', { id: 'v-' + k, 'aria-current': k === now && 'true', onclick: () => go(k) }, n)));
 const title = sub => sub ? [h('p', { class: 'sub' }, sub)] : [];
 const lower = t => t.charAt(0).toLocaleLowerCase(LOC) + t.slice(1);
-const heatWord = (v, a, b, c) => v >= c ? T('çok sıcak') : v >= b ? T('sıcak') : v >= a ? T('ılık') : T('serin');
 
 // Uygulamalar sayfasındaki kutular. key: kutunun ve sayfanın sağ üstündeki açma düğmesinin ayarı. live: kutuda görünen anlık satır.
 const apps = {
@@ -172,36 +171,55 @@ const flip = key => { const a = Object.values(apps).find(q => q.key === key); re
 const tile = (id, page, name, cls, ...kids) => { const el = h('section', { class: 'g tile ' + cls, id: 'tile-' + id }, h('button', { class: 'cover', id: 'w-' + id, 'aria-label': name, onclick: () => grow(page, el) }), ...kids); return el; };
 const cpuChart = () => chart(T('Kullanım'), [{ color: A, get: p => p.cpu.load }], { max: 100, format: pct });
 
+/** Genel bakışta yalnızca gerekince çıkan kartlar. look değişince kart baştan çizilir, yazılar yerinde yenilenir. */
+function homeCards(x, hist) {
+  const t = app.timers, m = app.media, out = [], next = t.reminders.filter(q => q.at - Date.now() < 7 * 864e5).sort((a, b) => a.at - b.at)[0];
+  for (const d of t.waiting.slice(-2)) out.push({ id: 'due' + d.id, page: 'timer', icon: 'timer', label: d.timer ? T('Süre doldu') : d.late ? T('Kaçırılan hatırlatıcı') : T('Hatırlatıcı'), text: d.text });
+  for (const q of t.timers.filter(q => q.left === null).sort((a, b) => a.end - b.end).slice(0, 2)) out.push({ id: 'run' + q.id, page: 'timer', icon: 'timer', label: q.name || T('Geri sayım'), text: T`${clockText(timeLeft(q))} kaldı` });
+  if (next) out.push({ id: 'rem' + next.id, page: 'timer', icon: 'timer', label: whenText(next.at), text: next.text });
+  if (m?.title && (m.runs || Date.now() - app.mediaRan < 3e5)) out.push({ id: 'media', media: m, look: [m.runs, m.canToggle, m.canNext, m.art?.length, m.art?.slice(-24)].join(), label: m.artist || m.app, text: m.title });
+  for (const q of concerns(x, hist).filter(q => q.device).slice(0, 2)) out.push({ id: q.id, page: 'battery', icon: q.icon, label: T`Pili azaldı, ${pct(q.device.percent)}`, text: q.device.name });
+  return out;
+}
+function homeCard(c, texts, fresh) {
+  const small = h('small'), b = h('b'), m = c.media, press = (id, name, d) => h('button', { class: 'round', id: 'm-' + id, 'aria-label': name, onclick: () => send('media-do:' + id) }, s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d })));
+  texts.set(c.id, [small, b]);
+  const el = h('section', { class: 'g soon' + (fresh ? ' fresh' : ''), id: 'tile-' + c.id }, m ? null : h('button', { class: 'cover', id: 'w-' + c.id, 'aria-label': `${c.label}, ${c.text}`, onclick: () => grow(c.page, el) }),
+    m?.art ? h('img', { src: 'data:image/jpeg;base64,' + m.art, alt: '' }) : icon(m ? 'music' : c.icon), h('div', {}, small, b),
+    m?.canToggle ? press('toggle', m.runs ? T('Duraklat') : T('Sürdür'), m.runs ? 'M8 6v12M16 6v12' : 'M8.5 5.5l10 6.5-10 6.5z') : null, m?.canNext ? press('next', T('Sonraki'), 'M6.5 6.5l8 5.5-8 5.5zM17.5 6.5v11') : null);
+  return el;
+}
+// Çalan şey yalnızca Genel bakış açık ve görünürken sorulur; sorulmayınca uygulama medyaya hiç bakmaz.
+let mediaAsked = 0;
+function watchMedia() {
+  const now = Date.now(), gap = now - mediaAsked;
+  if (app.media?.runs) app.mediaRan = now;
+  if (!host || gap < 900) return;
+  if (gap > 2500) app.media = null; // eski bilgi görünmesin
+  mediaAsked = now; send('media-watch');
+}
+
 const pages = {
-  home: { name: T('Genel bakış'), build(x0) {
-    const big = h('h1'), line = h('p', { role: 'status' }), clock = h('time'), day = h('p'), pills = h('div', { class: 'pills' });
-    const c = known(x0), heat = chart(c ? T('Sıcaklık') : T('İşlemci kullanımı'), !c ? [{ name: T('İşlemci'), color: A, get: p => p.load }] : [cpuTemp(x0) !== undefined && { name: T('İşlemci'), color: A, get: p => p.cpu }, gpu.temp(gpuOf(x0)) !== undefined && { name: T('Ekran kartı'), color: B, get: p => p.gpu }].filter(Boolean), { fit: 24, area: true, format: c ? v => v === undefined ? '–' : fmt(v) + '°' : pct });
-    heat.el.querySelector('.chart').addEventListener('click', () => document.getElementById('w-hw').click());
-    const mem = h('div', { class: 'big' }), memBar = h('i'), memFree = h('p'), vols = x0.volumes.slice(0, 3).map(v => meter(v.letter));
-    const more = x0.volumes.length - vols.length;
-    const foot = k => { const p = h('p'); return [p, tile(k, k, apps[k].name, '', icon(apps[k].icon), h('div', { class: 'foot' }, h('h2', {}, apps[k].name), p))]; };
-    const [conv, convTile] = foot('convert'), [clip, clipTile] = foot('clip');
-    let shown = null;
-    return { el: [h('div', { class: 'hero' }, h('div', {}, big, line), h('div', { class: 'side' }, h('div', { class: 'now' }, clock, day), pills)),
-      h('div', { class: 'tiles' }, tile('hw', 'hw', T('Donanım'), 'heat', heat.el),
-        tile('mem', 'mem', T('Bellek'), '', h('h2', {}, T('Bellek')), mem, h('span', { class: 'bar' }, memBar), memFree),
-        tile('disk', 'disk', T('Diskler'), '', h('h2', {}, more > 0 ? T`Diskler, ${more} tane daha` : T('Diskler')), h('div', { class: 'drives' }, vols.map(q => q.el))), convTile, clipTile)],
+  home: { name: T('Genel bakış'), build() {
+    const clock = h('time'), day = h('p', { class: 'day' }), state = h('div', { class: 'state', role: 'status' }), shelf = h('div', { class: 'shelf' });
+    let shown = null, ids = null, texts = new Map();
+    // Yenilenen satırdaki ya da karttaki odak kaybolmasın.
+    const refill = (el, kids) => { const focus = el.contains(document.activeElement) && document.activeElement.id; el.replaceChildren(...kids); if (focus) document.getElementById(focus)?.focus(); };
+    return { el: [h('div', { class: 'front' }, clock, day, state, shelf)],
       set(x, hist) {
-        const all = concerns(x, hist), t = cpuTemp(x), g = gpu.temp(gpuOf(x)), m = x.mem.used / x.mem.total * 100;
-        const now = app.clock?.() || new Date();
+        const now = app.clock?.() || new Date(), all = concerns(x, hist).filter(q => !q.device), key = JSON.stringify(all.map(q => [q.id, q.text]));
         text(clock, now.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' })); text(day, now.toLocaleDateString(LOC, { day: 'numeric', month: 'long', weekday: 'long' }));
-        text(big, t !== undefined ? fmt(t) + '°' : g !== undefined ? fmt(g) + '°' : pct(x.cpu.load));
-        text(line, t !== undefined ? T('İşlemci') + (LANG === 'en' ? ' is ' : ' ') + heatWord(t, 65, 80, 92) + (g === undefined ? '' : T`, ekran kartı ${fmt(g)} derece`) : g !== undefined ? T`Ekran kartı ${heatWord(g, 60, 70, 84)}, işlemci kullanımı ${pct(x.cpu.load)}` : T('İşlemci kullanımı'));
-        const key = JSON.stringify(all.map(q => [q.id, q.text]));
         if (key !== shown) {
-          shown = key; const focus = pills.contains(document.activeElement) && document.activeElement.id;
-          pills.replaceChildren(...all.slice(0, 3).map(q => { const b = h('button', { class: 'g pill', id: 'a-' + q.id, title: q.hint, onclick: () => grow(q.page, b) }, icon(q.icon), q.text); return b; }));
-          if (focus) document.getElementById(focus)?.focus();
+          shown = key;
+          refill(state, all.length ? all.slice(0, 3).map(q => { const b = h('button', { id: 'a-' + q.id, title: q.hint, onclick: () => grow(q.page, b) }, q.text); return b; }) : [h('p', {}, T('Her şey yolunda'))]);
         }
-        heat.set(app.hour.length > 11 ? app.hour : hist.map(brief));
-        text(mem, pct(m)); memBar.style.width = m + '%'; memBar.parentElement.classList.toggle('warn', m >= 92); text(memFree, T`${bytes(x.mem.total - x.mem.used)} boş`);
-        vols.forEach((q, i) => { const v = x.volumes[i], p = v.used / v.total * 100; q.set(p, T`${bytes(v.total - v.used)} boş`, p > 90); });
-        text(conv, apps.convert.live()); text(clip, apps.clip.live());
+        watchMedia();
+        const cards = homeCards(x, hist), next = cards.map(c => c.id + '|' + (c.look || '')).join();
+        if (next !== ids) {
+          const old = ids; ids = next; texts = new Map();
+          refill(shelf, cards.map(c => homeCard(c, texts, old !== null && !old.includes(c.id + '|'))));
+        }
+        for (const c of cards) { const [small, b] = texts.get(c.id); text(small, c.label); text(b, c.text); }
       } };
   } },
   apps: { name: T('Uygulamalar'), build() {
@@ -695,7 +713,6 @@ function sheet(kids) {
 function shapeOf(x) {
   const base = [app.page, !!app.inventory, x.cpu.cores.length, x.gpus.map(g => g.id), x.disks.map(d => d.index), x.volumes.map(v => v.letter), x.net.map(n => n.id), !!x.fans, !!x.extra, !!x.power, app.extras];
   if (appOf(app.page) === 'hw') base.push(app.battery, present('gpu'));
-  if (app.page === 'home') base.push(known(x), cpuTemp(x) === undefined);
   if (app.page === 'apps') base.push(app.settings.clip, app.settings.report, app.settings.mini, app.settings.island, app.settings.tileOrder);
   if (app.page === 'notes') base.push(app.note?.id, !app.note && app.notes.items.length > 0);
   if (app.page === 'guide') base.push(app.settings.island, app.settings.mini, app.settings.clip, app.settings.report);
@@ -711,7 +728,7 @@ function shapeOf(x) {
 }
 function draw() {
   const x = app.history[app.history.length - 1], page = document.getElementById('page');
-  if (!x) { page.replaceChildren(h('div', { class: 'hero' }, h('p', {}, T('Sensörler okunuyor…')))); return; }
+  if (!x) { page.replaceChildren(h('div', { class: 'front' }, h('p', { class: 'day' }, T('Sensörler okunuyor…')))); return; }
   const shape = shapeOf(x);
   if (!app.view || shape !== app.shape && !app.sorting) {
     document.getElementById('tip').hidden = true;
@@ -725,13 +742,10 @@ function draw() {
   }
   app.view.set(x, app.history);
 }
-/** Genel bakıştaki bir saatlik grafik için küçük örnek. */
-const brief = p => ({ time: p.time, cpu: cpuTemp(p), gpu: gpu.temp(gpuOf(p)), load: p.cpu.load });
 function receive(m) {
   if (m.type === 'sample') {
     app.history.push(m.data); if (app.history.length > 180) app.history.shift();
     track(flatten(m.data));
-    if (!app.hour.length || m.data.time - app.hour.at(-1).time >= 15000) { app.hour.push(brief(m.data)); if (app.hour.length > 240) app.hour.shift(); }
     if (!document.hidden) draw();
   } else if (m.type === 'inventory') { app.inventory = m.devices; draw(); }
   else if (m.type === 'app') { app.version = m.version; app.seen = m.seen; app.first = m.first; app.language = m.language; if (!app.settled) { app.settled = true; const back = sessionStorage.getItem('back'); sessionStorage.removeItem('back'); if (back) open(back); welcome(); } }
@@ -740,14 +754,15 @@ function receive(m) {
   else if (m.type === 'fps') { app.fps = m; draw(); }
   else if (m.type === 'battery') { app.battery = m.devices.map(b => ({ ...b, name: T(b.name) })); draw(); }
   else if (m.type === 'reports') { app.reports = m; draw(); }
-  else if (m.type === 'clips') { app.clips = m.items; if (app.clipFound) findClips(app.clipQuery); if (['clip', 'home', 'apps'].includes(app.page)) draw(); }
+  else if (m.type === 'clips') { app.clips = m.items; if (app.clipFound) findClips(app.clipQuery); if (['clip', 'apps'].includes(app.page)) draw(); }
   else if (m.type === 'clipFound') { if (m.query === app.clipQuery) { app.clipFound = new Set(m.ids); if (app.page === 'clip') draw(); } }
   else if (m.type === 'clipCopied') clipCopied(m);
   else if (m.type === 'convPages' || m.type === 'convThumb' || m.type === 'convUnlock') toolMessage(m);
   else if (m.type === 'tools') { app.guide = null; open('convert'); openTools(true); }
-  else if (m.type === 'convert') { if (tools.open && app.convert.busy && !m.busy) setTimeout(() => document.querySelector('.clips.done')?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 60); app.convert = m; if (tools.open) toolSync(); if (['convert', 'home', 'apps'].includes(app.page)) draw(); }
-  else if (m.type === 'send') { app.send = m; m.at = Date.now(); if (['send', 'home', 'apps'].includes(app.page)) draw(); }
-  else if (m.type === 'timers') { app.timers = m; if (['timer', 'apps'].includes(app.page)) draw(); }
+  else if (m.type === 'convert') { if (tools.open && app.convert.busy && !m.busy) setTimeout(() => document.querySelector('.clips.done')?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 60); app.convert = m; if (tools.open) toolSync(); if (['convert', 'apps'].includes(app.page)) draw(); }
+  else if (m.type === 'send') { app.send = m; m.at = Date.now(); if (['send', 'apps'].includes(app.page)) draw(); }
+  else if (m.type === 'timers') { app.timers = m; if (['timer', 'home', 'apps'].includes(app.page)) draw(); }
+  else if (m.type === 'media') { app.media = m; if (app.page === 'home') draw(); }
   else if (m.type === 'notes') { app.notes = m; if (['notes', 'apps'].includes(app.page)) draw(); }
   else if (m.type === 'note') { if (m.id === '') open('notes'); else openNote(m.id); }
   else if (m.type === 'reminded') reminded(m);

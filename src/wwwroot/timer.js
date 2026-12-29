@@ -76,4 +76,4 @@ function notifyPart(v) {
     h('p', { class: 'info under' }, T('Oyun ya da video bir ekranı kaplıyorsa o ekrandaki ada ve mini pencere bitmesini bekler. Öteki ekrandaki hemen gösterir.')),
     canNotify(v) ? h('div', { class: 'actions' }, h('button', { class: 'btn', id: 'notify-test', onclick: () => send('notify-test') }, T('Deneme bildirimi gönder'))) : h('p', { class: 'nowhere', id: 'no-notify', role: 'status' }, T('Şu an hiçbir yerden bildirim gelmez.'))];
 }
-setInterval(() => { if (!document.hidden && ['timer', 'apps'].includes(app.page) && app.timers.timers.length && app.history.length) draw(); }, 250);
+setInterval(() => { if (!document.hidden && ['timer', 'home', 'apps'].includes(app.page) && app.timers.timers.length && app.history.length) draw(); }, 250);

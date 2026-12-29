@@ -108,7 +108,7 @@ jobs:
           if ($dil -notmatch 'DIL: TAMAM') { throw 'Dil değişimi doğru çalışmıyor' }
           $medya = Get-Content test/window.png.medya.txt -Raw -Encoding utf8
           $medya
-          foreach ($f in 'ada-medya-bos','ada-medya','mini-medya','mini-sayfa') { if (Test-Path test/$f.png) { Show-Image $f } }
+          foreach ($f in 'genel-bakis','ada-medya-bos','ada-medya','mini-medya','mini-sayfa') { if (Test-Path test/$f.png) { Show-Image $f } }
           foreach ($f in 'islemler-sayfasi','islem-sonucu','ada-islemler','ada-birak','ada-secenek','mini-secenek','ada-hazir','belge','donustur-sayfasi') { Show-Image $f }
           foreach ($f in 'mini','ada-kucuk','ada-buyuk','ada-pano','pano-sayfasi','ana','yenilik','kilavuz','donanim','apps','island','cam','cam-oyun') { Show-Image $f }
           $cam = Get-Content test/window.png.cam.txt -Raw -Encoding utf8
