@@ -57,7 +57,7 @@ sealed class MainForm : Form
         _showSignal = showSignal;
         _mayShow = !hidden;
         _extra = new(s => Post(s.Type, s), Settings.DataFolder);
-        _updater = new(s => Post(s.Type, s), _extra.Stop);
+        _updater = new(s => Post(s.Type, s), _extra.Stop, _settings);
         _clips = new(_smoke is null ? Path.Combine(Settings.DataFolder, "pano") : smoke + ".pano", OnClips);
         _desk = new(_settings, PrintPdf, OnConvert);
         _send = new(_settings, Ui, OnSend, OnArrived);

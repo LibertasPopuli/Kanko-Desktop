@@ -28,7 +28,7 @@ jobs:
       - name: Okuyucuları gerçek Windows'ta dene
         run: |
           New-Item -ItemType Directory test | Out-Null
-          $p = Start-Process publish/KankoPCHardware.exe -ArgumentList '--selftest',"$pwd\test\selftest.json" -PassThru
+          $p = Start-Process publish/KankoPCHardware.exe -ArgumentList '--selftest',"$pwd\test\selftest.json" -WorkingDirectory publish -PassThru
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Zaman aşımı' }
           Get-Content test/* -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "Öz sınama başarısız: $($p.ExitCode)" }

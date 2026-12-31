@@ -932,5 +932,8 @@ const EN = {
 "Telefonda dosya seçiliyor": "Choosing files on the phone",
 "Fotoğraf gelmedi mi?": "Photo didn't arrive?",
 "Bu tarayıcı seçtiğin dosyayı vermemiş olabilir. Tek dokunuşla Chrome’da aç, bağlantı aynı kalır.": "This browser may not have handed over the file you chose. Open in Chrome with one tap; the connection stays the same.",
-"Chrome’da aç": "Open in Chrome"
+"Chrome’da aç": "Open in Chrome",
+"Güncelleme için önce şunu kapat: {0}. Sonra yeniden dene.": "To update, first close: {0}. Then try again.",
+"Güncelleme kurulamadı, açık bir program engelliyor. Bilgisayarı yeniden başlatıp ilk iş yeniden dene.": "The update couldn't be installed because an open program is blocking it. Restart the computer and try again first thing.",
+"Dosya Gezgini": "File Explorer"
 };

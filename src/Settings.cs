@@ -68,6 +68,8 @@ sealed class Settings
     public bool ClipPaused { get; set; }
     /// <summary>QR Transfer'de seçilen ağ; boşsa en olası ağ kullanılır.</summary>
     public string? TransferNet { get; set; }
+    /// <summary>Kurulmaya çalışılan son sürüm. Uygulama yine eskisiyle açılırsa kurulum yarım kalmış demektir.</summary>
+    public string? UpdateTried { get; set; }
     /// <summary>QR Transfer'de telefonlara verilen adlar: telefonun rastgele numarası, ad.</summary>
     public Dictionary<string, string> TransferNames { get; set; } = [];
     /// <summary>Boşsa Belgeler\Kanko Desktop\Dönüştürülenler.</summary>

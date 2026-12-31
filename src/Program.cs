@@ -15,6 +15,10 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        // Güncelleyici uygulamayı kendi klasöründe başlatır, buradan açılan programlar da o klasörü devralıp
+        // sonraki güncellemeyi engeller. Bu yüzden çalışma klasörü baştan başka yere alınır.
+        try { Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch (Exception) { }
+
         // Yönetici izniyle açılan yardımcı süreç; arayüz ve güncelleme sistemiyle işi yoktur.
         if (args is ["--sensors", var pipe, var features]) return ExtraSensorsHelper.Run(pipe, features);
         if (args is ["--firewall"]) return Transfer.Firewall.Run();
@@ -94,6 +98,7 @@ static class Program
         TestDocuments();
         TestTransfer().GetAwaiter().GetResult();
         TestShortcut();
+        TestHolders();
         var q = Razer.Request(0x80);
         Check(q.Length == 91 && q[89] == (0x02 ^ 0x07 ^ 0x80), "Razer sağlama toplamı");
     }
@@ -170,6 +175,33 @@ static class Program
             Check((await http.GetAsync(new Uri(root, "a/../app.js"))).StatusCode != System.Net.HttpStatusCode.OK && (await http.GetAsync(new Uri(root, "f/yok"))).StatusCode == System.Net.HttpStatusCode.NotFound, "başka dosyaya ulaşılmamalı");
         }
         finally { Log.Try("Sınama klasörü", 0, () => { Directory.Delete(folder, true); return 0; }); }
+    }
+
+    /// <summary>Bir programın çalışma klasörü olan yer taşınamaz; o program adıyla bulunmalı.</summary>
+    static void TestHolders()
+    {
+        Check(!Environment.CurrentDirectory.TrimEnd('\\').Equals(AppContext.BaseDirectory.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase), "çalışma klasörü uygulamanınki olmamalı");
+        var folder = Path.Combine(Path.GetTempPath(), "kanko-tutan-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(folder, "alt"));
+        System.Diagnostics.Process Hold(string where) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ping.exe", "-n 60 127.0.0.1") { WorkingDirectory = where, CreateNoWindow = true, UseShellExecute = false })!;
+        try
+        {
+            Check(Holders.Names(folder).Count == 0, "boş klasörü tutan olmamalı");
+            foreach (var where in new[] { folder, Path.Combine(folder, "alt") })
+            {
+                using var p = Hold(where);
+                Thread.Sleep(500);
+                var found = Holders.Find(folder).Contains(p.Id);
+                var blocked = false;
+                try { Directory.Move(folder, folder + "x"); Directory.Move(folder + "x", folder); } catch (IOException) { blocked = true; }
+                p.Kill(); p.WaitForExit();
+                Check(blocked, "tutulan klasör taşınamamalı");
+                Check(found, "klasörü tutan program bulunmalı");
+            }
+            Thread.Sleep(300);
+            Check(Holders.Find(folder).Count == 0, "kapanan program listede kalmamalı");
+        }
+        finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
     }
 
     static void TestShortcut()
