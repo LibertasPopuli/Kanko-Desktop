@@ -130,7 +130,7 @@ sealed class TransferServer : IDisposable
         Changed?.Invoke();
     }
     /// <summary>Dosyaları yalnızca bu telefonun listesine koyar.</summary>
-    public void Give(int phone, IEnumerable<string> files) => With(phone, p => p.Files = [.. p.Files, .. files.Where(f => !p.Files.Any(x => x.Path.Equals(f, StringComparison.OrdinalIgnoreCase))).Select(f => new Shared(NewKey(), f, false))]);
+    public void Give(int phone, IEnumerable<string> files) => With(phone, p => p.Files = [.. p.Files, .. files.Where(f => !p.Files.Any(x => x.Path.Equals(f, StringComparison.OrdinalIgnoreCase))).Distinct(StringComparer.OrdinalIgnoreCase).Select(f => new Shared(NewKey(), f, false))]);
     public void Take(int phone, int index) => With(phone, p => { if (index >= 0 && index < p.Files.Count) p.Files = [.. p.Files.Where((_, i) => i != index)]; });
     public void Empty(int phone) => With(phone, p => p.Files = []);
     /// <summary>Bağlantıyı kapatır: gizli adres geçersiz olur, süren aktarımları kesilir. Öteki telefonlar etkilenmez.</summary>
