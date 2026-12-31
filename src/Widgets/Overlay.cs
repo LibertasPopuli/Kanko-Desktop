@@ -415,6 +415,21 @@ abstract partial class Overlay : Form
             Pill(g, f, "send-pick", pick, at, r.Y + S(50), alpha, () => _pickSend?.Invoke());
             return;
         }
+        if (send.Asking && send.Phones is { Count: > 0 } phones)
+        {
+            // Birden fazla telefon bağlı: dosyanın kime gideceği burada seçilir.
+            Center(send.Pending.Count == 1 ? L.T("Bu dosya kime gitsin?") : L.F($"{send.Pending.Count} dosya kime gitsin?"), f, Ink, r.Y + S(12));
+            Center(string.Join(", ", send.Pending.Select(Path.GetFileName)), small, Soft, r.Y + S(34));
+            float px = r.X, py = r.Y + S(62);
+            foreach (var p in phones)
+            {
+                if (px > r.X && px + PillWidth(g, f, p.Name) > r.Right) (px, py) = (r.X, py + S(33));
+                if (py + S(60) > r.Bottom) break; // sığmayanlar ana penceredeki sayfadan seçilir
+                px = Pill(g, f, "send-to:" + p.Id, p.Name, px, py, alpha, () => send.Choose(p.Id), true);
+            }
+            Pill(g, f, "send-cancel", L.T("Vazgeç"), r.X, r.Bottom - S(30), alpha, send.Cancel);
+            return;
+        }
         var side = S(QrSide);
         var plate = new RectangleF(stacked ? r.X + (r.Width - side) / 2 : r.X, r.Y, side, side);
         using (var shape = Rounded(plate, S(14))) using (var white = new SolidBrush(Fade(Hover == "send-new" ? White(235) : White(255), alpha))) g.FillPath(white, shape);
@@ -443,7 +458,7 @@ abstract partial class Overlay : Form
             Write(g, L.F($"%{Math.Min(100, part * 100):0} {job.Name}"), small, Fade(Soft, alpha), tx, ty, tw);
             if (!stacked) Progress(g, tx, ty + S(24), tw, part, alpha);
         }
-        else Write(g, send.Notice ?? (last is not null ? L.F($"Geldi: {Path.GetFileName(last.Path)}") : send.Files.Count > 0 ? L.F($"{send.Files.Count} dosya telefona hazır") : send.Phones > 0 ? L.T("Telefon bağlı") : L.T("Telefon aynı ağda olmalı")), small, Fade(last is not null && send.Notice is null ? Accent : Soft, alpha), tx, ty, tw);
+        else Write(g, send.Notice ?? (last is not null ? L.F($"Geldi: {Path.GetFileName(last.Path)}") : send.Phones is { Count: > 0 } on ? on.Count == 1 ? L.F($"{on[0].Name} bağlı") : L.F($"{on.Count} telefon bağlı") : send.Pending.Count > 0 ? L.F($"{send.Pending.Count} dosya telefona hazır") : L.T("Telefon aynı ağda olmalı")), small, Fade(last is not null && send.Notice is null ? Accent : Soft, alpha), tx, ty, tw);
         var next = Pill(g, f, "send-pick", L.T("Dosya ekle"), tx, by, alpha, () => _pickSend?.Invoke());
         if (last is not null) next = Pill(g, f, "send-open", L.T("Aç"), next, by, alpha, () => send.Open(last.Id));
         Pill(g, f, "send-off", L.T("Bitir"), next, by, alpha, send.Stop);

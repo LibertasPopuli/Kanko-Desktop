@@ -157,7 +157,7 @@ const apps = {
     return [c === undefined ? T`İşlemci ${pct(x.cpu.load)}` : T`İşlemci ${fmt(c)}°`, g === undefined ? T`bellek ${pct(x.mem.used / x.mem.total * 100)}` : T`ekran kartı ${fmt(g)}°`].join(', ');
   } },
   convert: { name: T('Dönüştür'), icon: 'swap', live: () => app.convert.busy ? T('Dönüştürülüyor…') : app.convert.files.length ? T`${app.convert.files.length} dosya bekliyor` : T('Dosyanı buraya bırak') },
-  send: { name: 'QR Transfer', icon: 'qr', live: () => { const q = app.send, j = q.jobs[0]; return j ? `${j.incoming ? T('Telefondan geliyor') : T('Telefona gidiyor')}, ${pct(100 * j.done / Math.max(1, j.size))}` : q.on ? q.phones ? T('Telefon bağlı') : T('QR kod açık') : T('Telefonla dosya alıp gönder'); } },
+  send: { name: 'QR Transfer', icon: 'qr', live: () => { const q = app.send, j = q.jobs[0]; return j ? `${j.incoming ? T('Telefondan geliyor') : T('Telefona gidiyor')}, ${pct(100 * j.done / Math.max(1, j.size))}` : q.on ? q.phones.length ? q.phones.length > 1 ? T`${q.phones.length} telefon bağlı` : T('Telefon bağlı') : T('QR kod açık') : T('Telefonla dosya alıp gönder'); } },
   clip: { name: T('Pano'), icon: 'clip', key: 'clip', label: T('Pano geçmişi'), live: () => !app.settings.clip ? T('Kopyaladıklarını saklar') : app.settings.clipPaused ? T('Duraklatıldı') : app.clips.length ? app.clips.reduce((a, b) => b.time > a.time ? b : a).text.replace(/\s+/g, ' ') : T('Henüz bir şey kopyalanmadı') },
   timer: { name: T('Zamanlayıcı'), icon: 'timer', live: () => timerLive() },
   notes: { name: T('Notlar'), icon: 'note', live: () => app.notes.items.length ? noteTitle(app.notes.items[0].text) : T('Aklındakileri yaz, adadan oku') },
@@ -374,20 +374,32 @@ const pages = {
         h('p', {}, T('Kayıt klasörü: '), h('span', { class: 'path' }, c.folder || ''), ' ', h('button', { class: 'link', id: 'conv-open-folder', onclick: () => send('conv-folder-open') }, T('Aç')), ' ', h('button', { class: 'link', id: 'conv-folder', onclick: () => send('conv-folder') }, T('Değiştir'))))].flat(), set() {} };
   } },
   send: { build() {
-    const q = app.send, code = h('span', { class: 'code' }), life = h('i'), state = h('p', { class: 'state', role: 'status' }), jobs = h('div', { class: 'jobs' });
+    const q = app.send, code = h('span', { class: 'code' }), life = h('i'), state = h('p', { class: 'state', role: 'status' }), many = q.phones.length > 1;
     const nets = q.nets.length > 1 ? h('label', { class: 'limit' }, T('Ağ'), h('select', { id: 'send-net', onchange: e => send('send-net:' + e.target.value) }, q.nets.map(n => h('option', { value: n.id, selected: n.id === q.net }, n.name)))) : null;
+    // Her telefon kendi kutusunda: adı, dosyaları ve bağlantıyı bitirme düğmesi.
+    const cards = q.phones.map(p => {
+      const live = h('small', { role: 'status' }), jobs = h('div', { class: 'jobs' });
+      return { id: p.id, live, jobs, el: h('section', { class: 'phone', 'data-phone': p.id },
+        h('div', { class: 'head' }, h('div', {}, h('input', { id: 'sn-' + p.id, value: p.name, maxlength: 24, 'aria-label': T('Telefonun adı'), title: T('Adını değiştirmek için yaz'), onchange: e => send(`send-name:${p.id}:${e.target.value}`), onkeydown: e => { if (e.key === 'Enter') e.target.blur(); } }), live),
+          h('button', { class: 'btn', id: 'se-' + p.id, 'aria-label': T`${p.name} bağlantısını bitir`, onclick: () => send('send-end:' + p.id) }, T('Bağlantıyı bitir'))),
+        h('button', { class: 'drop small', id: 'send-pick-' + p.id, onclick: () => send('send-pick:' + p.id) }, h('strong', {}, many ? T`${p.name} için dosya ekle` : T('Dosya ekle')), h('span', {}, T('Bırak ya da tıkla'))),
+        jobs,
+        p.files.length ? h('ol', { class: 'files' }, p.files.map((f, i) => h('li', {}, h('span', {}, f.name, h('small', { class: f.sent ? 'ok' : null }, f.sent ? T('Telefona indi') : bytes(f.size))), h('div', { class: 'mini' }, h('button', { class: 'btn', id: `sx-${p.id}-${i}`, 'aria-label': T`${f.name} çıkar`, onclick: () => send(`send-remove:${p.id}:${i}`) }, T('Çıkar')))))) : null,
+        p.files.length > 1 ? h('button', { class: 'link', id: 'sc-' + p.id, onclick: () => send('send-clear:' + p.id) }, T('Listeyi boşalt')) : null) };
+    });
+    const waiting = q.pending.length ? h('section', { class: 'phone ask', role: 'status' },
+      h('h2', {}, !q.asking ? T('İlk bağlanan telefona gidecek') : q.pending.length === 1 ? T('Bu dosya kime gitsin?') : T`${q.pending.length} dosya kime gitsin?`), h('p', {}, q.pending.join(', ')),
+      h('div', { class: 'who' }, q.asking ? q.phones.map(p => h('button', { class: 'btn main', id: 'st-' + p.id, onclick: () => send('send-to:' + p.id) }, p.name)) : null, h('button', { class: 'btn', id: 'send-cancel', onclick: () => send('send-cancel') }, T('Vazgeç')))) : null;
     let drawn;
     return { el: [title(T('Telefonun kamerasıyla QR’ı okut. Açılan sayfadan dosya indirir ya da bilgisayara dosya gönderirsin, telefona uygulama kurman gerekmez.')),
       h('div', { class: 'transfer' },
         h('div', { class: 'qrside' }, q.on ? [h('button', { class: 'qr', id: 'send-new', title: T('Yeni kod üret'), 'aria-label': T('QR kod. Yeni kod üretmek için bas'), onclick: () => send('send-new') }, code), h('span', { class: 'bar life' }, life), state,
-            h('p', { class: 'info' }, T('Kod 30 saniyede bir yenilenir. Hemen yenilemek için üstüne bas.')), nets, h('button', { class: 'btn', id: 'send-off', onclick: () => send('send-off') }, T('Bitir'))]
+            h('p', { class: 'info' }, q.phones.length ? T('Başka bir telefon bağlamak için bu kodu ona okut.') : T('Kod 30 saniyede bir yenilenir. Hemen yenilemek için üstüne bas.')), nets, h('button', { class: 'btn', id: 'send-off', onclick: () => send('send-off') }, many ? T('Hepsini bitir') : T('Bitir'))]
           : [h('div', { class: 'qr off' }, icon('qr')), h('button', { class: 'btn main big', id: 'send-on', disabled: q.waiting, onclick: () => send('send-on') }, q.waiting ? T('İzin bekleniyor…') : T('QR göster')), q.notice || q.allowed ? null : h('p', { class: 'info' }, T('İlk kullanımda Windows bir kez yönetici izni ister.'))],
           q.notice ? h('p', { class: 'note', role: 'status' }, q.notice) : null),
-        h('div', { class: 'flow' }, h('button', { class: 'drop' + (q.files.length ? ' small' : ''), id: 'send-pick', onclick: () => send('send-pick') }, h('strong', {}, q.files.length ? T('Dosya ekle') : T('Telefona gidecek dosyayı buraya bırak')), h('span', {}, q.files.length ? T('Bırak ya da tıkla') : T('ya da tıklayıp seç'))),
-          q.files.length ? [h('div', { class: 'head' }, h('h2', {}, T('Telefona gidecekler')), h('button', { class: 'btn', id: 'send-clear', onclick: () => send('send-clear') }, T('Listeyi boşalt'))),
-            h('ol', { class: 'files' }, q.files.map((f, i) => h('li', {}, h('span', {}, f.name, h('small', { class: f.sent ? 'ok' : null }, f.sent ? T('Telefona indi') : bytes(f.size))), h('div', { class: 'mini' }, h('button', { class: 'btn', id: 'sx-' + i, 'aria-label': T`${f.name} çıkar`, onclick: () => send('send-remove:' + i) }, T('Çıkar'))))))] : null,
-          jobs,
-          q.results.length ? [h('h2', {}, T('Telefondan gelenler')), h('div', { class: 'clips' }, q.results.map(r => h('div', { class: 'clip result' }, h('div', { class: 'body' }, h('strong', {}, r.name), h('small', {}, `${bytes(r.size)}, ${clipTime(r.time)}`)),
+        h('div', { class: 'flow' }, waiting, cards.map(c => c.el),
+          q.phones.length ? null : h('button', { class: 'drop' + (q.pending.length ? ' small' : ''), id: 'send-pick', onclick: () => send('send-pick') }, h('strong', {}, q.pending.length ? T('Dosya ekle') : T('Telefona gidecek dosyayı buraya bırak')), h('span', {}, q.pending.length ? T('Bırak ya da tıkla') : T('ya da tıklayıp seç'))),
+          q.results.length ? [h('h2', {}, T('Telefondan gelenler')), h('div', { class: 'clips' }, q.results.map(r => h('div', { class: 'clip result' }, h('div', { class: 'body' }, h('strong', {}, r.name), h('small', {}, [r.from, bytes(r.size), clipTime(r.time)].filter(Boolean).join(', '))),
             h('div', { class: 'side' }, h('div', { class: 'mini' }, h('button', { class: 'btn', id: 'so-' + r.id, onclick: () => send('send-open:' + r.id) }, T('Aç')), h('button', { class: 'btn', id: 'ss-' + r.id, onclick: () => send('send-show:' + r.id) }, T('Klasörde göster')))))))] : null)),
       h('div', { class: 'quiet' }, h('p', {}, T('Telefon ve bilgisayar aynı ağda olmalı, dosyalar internete çıkmaz. Müvekkil belgelerini kafe ya da otel ağında aktarma.')),
         h('p', {}, T('Gelenlerin klasörü: '), h('span', { class: 'path' }, q.folder || ''), ' ', h('button', { class: 'link', id: 'send-folder', onclick: () => send('send-folder') }, T('Aç'))))],
@@ -399,10 +411,13 @@ const pages = {
           const left = Math.max(0, now.left - (Date.now() - now.at));
           life.getAnimations().forEach(a => a.cancel()); life.animate([{ width: 100 * left / now.life + '%' }, { width: '0%' }], { duration: left, fill: 'forwards' });
         }
-        text(state, now.phones ? now.phones > 1 ? T`${now.phones} telefon bağlı` : T('Telefon bağlı') : T('Telefon bekleniyor'));
-        const live = now.jobs.map(j => j.name + j.incoming).join('|');
-        if (jobs.dataset.live !== live) { jobs.dataset.live = live; jobs.replaceChildren(...now.jobs.map(j => h('div', { class: 'job' }, h('p', {}, `${j.incoming ? T('Telefondan geliyor') : T('Telefona gidiyor')}: ${j.name}`), h('small'), h('div', { class: 'progress' }, h('i'))))); }
-        now.jobs.forEach((j, i) => { const el = jobs.children[i]; text(el.querySelector('small'), `${bytes(j.done)} / ${bytes(j.size)}`); el.querySelector('i').style.width = Math.min(100, 100 * j.done / Math.max(1, j.size)) + '%'; });
+        text(state, now.phones.length ? now.phones.length > 1 ? T`${now.phones.length} telefon bağlı` : T('Telefon bağlı') : T('Telefon bekleniyor'));
+        for (const { id, live, jobs } of cards) {
+          const mine = now.jobs.filter(j => j.phone === id), names = mine.map(j => j.name + j.incoming).join('|');
+          text(live, now.phones.find(p => p.id === id)?.online ? T('Bağlı') : T('Telefonun ekranı kapalı ya da sayfa arkada'));
+          if (jobs.dataset.live !== names) { jobs.dataset.live = names; jobs.replaceChildren(...mine.map(j => h('div', { class: 'job' }, h('p', {}, `${j.incoming ? T('Telefondan geliyor') : T('Telefona gidiyor')}: ${j.name}`), h('small'), h('div', { class: 'progress' }, h('i'))))); }
+          mine.forEach((j, i) => { const el = jobs.children[i]; text(el.querySelector('small'), `${bytes(j.done)} / ${bytes(j.size)}`); el.querySelector('i').style.width = Math.min(100, 100 * j.done / Math.max(1, j.size)) + '%'; });
+        }
       } };
   } },
   clip: { build() {
@@ -496,11 +511,12 @@ function convRow(r) {
 // Dosya QR Transfer sayfasına ya da onun kutusuna bırakılırsa telefona gider, başka her yerde Dönüştür'e eklenir.
 let dragging = 0;
 const toPhone = e => app.page === 'send' || !!e.target.closest?.('#tile-send');
+const phoneAt = e => e.target.closest?.('[data-phone]');
 const hasFiles = e => e.dataTransfer?.types.includes('Files');
 addEventListener('dragenter', e => { if (hasFiles(e)) { dragging++; if (!['convert', 'send', 'apps'].includes(app.page)) { const el = document.getElementById('tile-convert'); if (el) grow('convert', el); else open('convert'); }; document.body.classList.add('dropping'); } });
 addEventListener('dragleave', e => { if (hasFiles(e) && --dragging <= 0) { dragging = 0; document.body.classList.remove('dropping'); } });
-addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = hasFiles(e) ? 'copy' : 'none'; });
-addEventListener('drop', e => { e.preventDefault(); dragging = 0; document.body.classList.remove('dropping'); if (!e.dataTransfer.files.length) return; const k = toPhone(e) ? 'send' : 'convert'; host?.postMessageWithAdditionalObjects(k === 'send' ? 'send-drop' : 'conv-drop', e.dataTransfer.files); if (app.page === 'apps') grow(k, document.getElementById('tile-' + k)); });
+addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = hasFiles(e) ? 'copy' : 'none'; const at = hasFiles(e) && phoneAt(e); for (const p of document.querySelectorAll('[data-phone]')) p.classList.toggle('over', p === at); });
+addEventListener('drop', e => { e.preventDefault(); dragging = 0; document.body.classList.remove('dropping'); for (const p of document.querySelectorAll('.phone.over')) p.classList.remove('over'); if (!e.dataTransfer.files.length) return; const k = toPhone(e) ? 'send' : 'convert'; host?.postMessageWithAdditionalObjects(k === 'send' ? 'send-drop' + (phoneAt(e) ? ':' + phoneAt(e).dataset.phone : '') : 'conv-drop', e.dataTransfer.files); if (app.page === 'apps') grow(k, document.getElementById('tile-' + k)); });
 function clipRow(c) {
   return h('div', { class: 'clip' },
     h('button', { class: 'body', id: 'c-' + c.id, title: T('Kopyala'), onclick: () => send('clip-copy:' + c.id) },
@@ -723,7 +739,7 @@ function shapeOf(x) {
   if (['mini', 'island'].includes(app.page)) base.push(app.settings, app.widgets, mute(), app.fps, x.fans?.rpm.filter(Boolean).length);
   if (app.page === 'clip') base.push(app.settings.clip, app.settings.clipPaused, app.settings.tray, app.settings.clipDays);
   if (app.page === 'convert') base.push({ ...app.convert, mb: 0 }, tools.open); // sınır değişince sayfa kurulmaz, yoksa o sırada basılan düğme boşa gider
-  if (app.page === 'send') { const q = app.send; base.push(q.on, q.waiting, q.notice, q.files, q.results, q.nets, q.net); }
+  if (app.page === 'send') { const q = app.send; base.push(q.on, q.waiting, q.notice, q.phones.map(p => [p.id, p.name, p.files]), q.pending, q.asking, q.results, q.nets, q.net); }
   if (app.page === 'game') base.push(app.reports, app.settings.report, app.settings.games);
   if (app.page === 'sensors') base.push(flatten(x).map(q => q.id));
   return JSON.stringify(base);

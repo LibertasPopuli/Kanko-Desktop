@@ -22,7 +22,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Çevirisi eksik metin var mı
-        run: python tools/dil.py
+        run: python tools/dil.py && node tools/eski.js
       - name: Derle
         run: dotnet publish src -c Release --self-contained -o publish
       - name: Okuyucuları gerçek Windows'ta dene
@@ -75,9 +75,9 @@ jobs:
           foreach ($s in 'İkinci sayfa','ğüşıöç İĞÜŞÖÇ','Birleşik') { if (-not $don.Contains($s)) { throw "Dönüştürülen PDF'te yok: $s" } }
           $qr = Get-Content test/window.png.qr.txt -Raw -Encoding utf8
           $qr
-          if ($qr -notmatch 'izin=True acildi=True kod=true indirdi=True geldi=True') { throw 'QR Transfer doğru çalışmıyor' }
+          if ($qr -notmatch 'izin=True acildi=True kod=true indirdi=True geldi=True ayri=True ad=True') { throw 'QR Transfer doğru çalışmıyor' }
           netsh advfirewall firewall show rule name="Kanko QR Transfer"
-          foreach ($f in 'ada-qr-kapali','ada-qr','ada-qr-geldi','mini-qr','qr-sayfasi') { Show-Image $f }
+          foreach ($f in 'ada-qr-kapali','ada-qr','ada-qr-geldi','ada-qr-kime','mini-qr','mini-qr-kime','qr-sayfasi') { Show-Image $f }
           $zaman = (Get-Content test/window.png.zaman.txt, test/window.png.oyunbildirim.txt -Raw -Encoding utf8) -join "`n"
           $zaman
           foreach ($f in 'ada-zaman','mini-zaman','ada-bildirim','mini-bildirim','zaman-sayfasi') { if (Test-Path test/$f.png) { Show-Image $f } }

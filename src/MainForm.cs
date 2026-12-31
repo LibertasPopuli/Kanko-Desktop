@@ -315,13 +315,17 @@ sealed class MainForm : Form
                 if (double.TryParse(parts[1].Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture, out var mb) && mb is >= 0.1 and <= 500) { _settings.ConvertMb = Math.Round(mb, 2); _settings.Save(); }
                 OnConvert();
                 break;
-            case "send-drop": _send.Add((objects ?? []).OfType<CoreWebView2File>().Select(f => f.Path).Where(p => p.Length > 0)); break;
-            case "send-pick": PickFiles(this, true); break;
+            case "send-drop": _send.Add((objects ?? []).OfType<CoreWebView2File>().Select(f => f.Path).Where(p => p.Length > 0), PhoneOf(parts)); break;
+            case "send-pick": PickFiles(this, true, PhoneOf(parts)); break;
             case "send-on": _ = _send.Start(); break;
             case "send-off": _send.Stop(); break;
             case "send-new": _send.Renew(); break;
-            case "send-clear": _send.Clear(); break;
-            case "send-remove" when parts.Length == 2 && int.TryParse(parts[1], out var gone): _send.Remove(gone); break;
+            case "send-clear" when PhoneOf(parts) is { } p: _send.Clear(p); break;
+            case "send-to" when PhoneOf(parts) is { } p: _send.Choose(p); break;
+            case "send-cancel": _send.Cancel(); break;
+            case "send-end" when PhoneOf(parts) is { } p: _send.End(p); break;
+            case "send-name" when PhoneOf(parts) is { } p && parts.Length > 2: _send.Name(p, message.Split(':', 3)[2]); break;
+            case "send-remove" when PhoneOf(parts) is { } p && parts.Length == 3 && int.TryParse(parts[2], out var gone): _send.Remove(p, gone); break;
             case "send-open" when parts.Length == 2: _send.Open(parts[1]); break;
             case "send-show" when parts.Length == 2: _send.Show(parts[1]); break;
             case "send-folder": _send.OpenFolder(); break;
@@ -572,8 +576,11 @@ sealed class MainForm : Form
         Notify(files.Count == 1 ? L.T("Telefondan dosya geldi") : L.F($"Telefondan {files.Count} dosya geldi"), files.Count == 1 ? Path.GetFileName(files[0].Path) : L.T("QR Transfer klasörüne kaydedildi."), "send");
     }
 
+    /// <summary>"send-…:telefon" iletisindeki telefon.</summary>
+    static int? PhoneOf(string[] parts) => parts.Length > 1 && int.TryParse(parts[1], out var id) ? id : null;
+
     /// <summary>Adadan ya da mini pencereden çağrılınca sahibi yoktur; pencere arkada kalmasın diye görünmez bir üst pencere kullanılır.</summary>
-    void PickFiles(Form? owner, bool toPhone)
+    void PickFiles(Form? owner, bool toPhone, int? phone = null)
     {
         if (!toPhone && _desk.Busy) return;
         using var dialog = new OpenFileDialog { Title = toPhone ? L.T("Telefona gönderilecek dosyaları seç") : L.T("Dönüştürülecek dosyaları seç"), Filter = toPhone ? L.T("Bütün dosyalar|*.*") : Converter.Filter, Multiselect = true };
@@ -581,7 +588,7 @@ sealed class MainForm : Form
         top?.Show();
         top?.Activate();
         if (dialog.ShowDialog(owner ?? top) != DialogResult.OK) return;
-        if (toPhone) _send.Add(dialog.FileNames); else _desk.Add(dialog.FileNames);
+        if (toPhone) _send.Add(dialog.FileNames, phone); else _desk.Add(dialog.FileNames);
     }
 
     void PickFolder()
@@ -1447,16 +1454,38 @@ sealed class MainForm : Form
         var file = Path.Combine(folder, "dilekçe örneği.udf");
         _send.Add([file]);
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (iPhone)");
         var root = (await http.GetAsync(url)).RequestMessage!.RequestUri!;
+        await http.GetStringAsync(new Uri(root, "list"));
+        for (var i = 0; i < 50 && _send.Pending.Count > 0; i++) await Task.Delay(100);
         using var list = JsonDocument.Parse(await http.GetStringAsync(new Uri(root, "list")));
         var got = await http.GetByteArrayAsync(new Uri(root, "f/" + list.RootElement.GetProperty("files")[0].GetProperty("id").GetString()));
         var sent = await http.PostAsync(new Uri(root, "up?name=" + Uri.EscapeDataString("Şikâyet dilekçesi.pdf")), new ByteArrayContent(new byte[300_000]));
         await Task.Delay(600);
         var arrived = sent.IsSuccessStatusCode && File.Exists(Path.Combine(folder, "Kanko Desktop", "QR Transfer", "Şikâyet dilekçesi.pdf")) && _send.Results.Count == 1;
         Save(island, "ada-qr-geldi.png");
+        // İkinci telefon: dosya sorulmalı, adadan seçilince yalnızca ona gitmeli.
+        using var http2 = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        http2.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Linux; Android 14)");
+        var root2 = (await http2.GetAsync(_send.Url)).RequestMessage!.RequestUri!;
+        await http2.GetStringAsync(new Uri(root2, "list"));
+        await Task.Delay(300);
+        var second = Path.Combine(folder, "ikinci dosya.txt");
+        File.WriteAllText(second, "ikinci");
+        _send.Name(_send.Phones[0].Id, "Annem");
+        _send.Add([second]);
+        await Task.Delay(300);
+        var asked = _send.Asking && _send.Pending.Count == 1;
+        Save(island, "ada-qr-kime.png");
+        Save(_mini, "mini-qr-kime.png");
+        Cursor.Position = island.HitCenter("send-to:" + _send.Phones[1].Id);
+        await Task.Delay(200);
+        mouse_event(0x0002, 0, 0, 0, 0); mouse_event(0x0004, 0, 0, 0, 0);
+        for (var i = 0; i < 50 && _send.Asking; i++) await Task.Delay(100);
+        var separate = asked && (await http2.GetStringAsync(new Uri(root2, "list"))).Contains("ikinci dosya") && !(await http.GetStringAsync(new Uri(root, "list"))).Contains("ikinci dosya");
         await _web.CoreWebView2.ExecuteScriptAsync("open('send')");
         await Task.Delay(1500);
-        var log = $"oncekiIzin={before} izin={Firewall.Allowed()} acildi=True kod={(await _web.CoreWebView2.ExecuteScriptAsync("!!document.querySelector('.code path')"))} indirdi={got.SequenceEqual(File.ReadAllBytes(file)) && _send.Sent(file)} geldi={arrived} adres={url}";
+        var log = $"oncekiIzin={before} izin={Firewall.Allowed()} acildi=True kod={(await _web.CoreWebView2.ExecuteScriptAsync("!!document.querySelector('.code path')"))} indirdi={got.SequenceEqual(File.ReadAllBytes(file)) && _send.Phones[0].Files[0].Sent} geldi={arrived} ayri={separate} ad={_send.Results[0].From == "iPhone" && _send.Phones[0].Name == "Annem"} adres={url}";
         return log;
     }
 

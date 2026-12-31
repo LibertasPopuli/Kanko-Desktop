@@ -35,9 +35,16 @@ record LocalNet(string Name, IPAddress Address, IPAddress Mask)
     }
 }
 
+/// <summary>Bir telefona ayrılan dosya. Id: yalnızca o telefonun bildiği adres.</summary>
+record Shared(string Id, string Path, bool Sent);
+
+/// <summary>Bağlı bir telefonun dışarıya verilen hâli. Kind: ios, ipad, android ya da boş. Device: aynı telefonu sonraki bağlantıda tanıtan rastgele sayı.</summary>
+record PhoneInfo(int Id, string Kind, string Device, bool Online, IReadOnlyList<Shared> Files);
+
 /// <summary>Süren bir aktarım. Incoming: telefondan bilgisayara.</summary>
-sealed class Job(string name, bool incoming, long size)
+sealed class Job(int phone, string name, bool incoming, long size)
 {
+    public int Phone => phone;
     public string Name => name;
     public bool Incoming => incoming;
     public long Size => size;
@@ -47,13 +54,14 @@ sealed class Job(string name, bool incoming, long size)
 /// <summary>
 /// Telefonun tarayıcısıyla dosya alıp vermek için yalnızca açıkken çalışan küçük web sunucusu.
 /// QR'daki kod kısa ömürlüdür; okutan telefon kendi gizli adresini alır, kod değişse de aktarımı sürer.
+/// Her telefon ayrı bir bağlantıdır: yalnızca kendisine ayrılan dosyaları görür, bağlantısı tek başına kapatılabilir.
 /// Yalnızca aynı alt ağdaki cihazlara yanıt verir. Olaylar başka iş parçacığından gelir.
 /// </summary>
 sealed class TransferServer : IDisposable
 {
     public const int CodeMs = 30_000;
-    const int GraceMs = 10_000, IdleMs = 10 * 60_000, SeenMs = 9_000, MaxHead = 16 * 1024;
-    static readonly string[] Assets = ["phone.css", "phone.js", "en.js", "lang.js", "ui.js", "sky.js", "fonts/outfit-latin-wght-normal.woff2", "fonts/outfit-latin-ext-wght-normal.woff2"];
+    const int GraceMs = 10_000, IdleMs = 10 * 60_000, SeenMs = 9_000, GoneMs = 10 * 60_000, MaxHead = 16 * 1024;
+    static readonly string[] Assets = ["phone.css", "phone.js", "old.js", "en.js", "lang.js", "ui.js", "sky.js", "fonts/outfit-latin-wght-normal.woff2", "fonts/outfit-latin-ext-wght-normal.woff2"];
     static readonly Dictionary<string, string> Pictures = new(StringComparer.OrdinalIgnoreCase) { [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".png"] = "image/png", [".gif"] = "image/gif", [".webp"] = "image/webp", [".heic"] = "image/heic" };
 
     readonly LocalNet _net;
@@ -63,20 +71,33 @@ sealed class TransferServer : IDisposable
     readonly SemaphoreSlim _slots = new(48);
     readonly System.Threading.Timer _tick;
     readonly object _gate = new();
-    readonly Dictionary<string, long> _phones = [];         // gizli adres, son görülme
-    readonly Dictionary<string, string> _ids = new(StringComparer.OrdinalIgnoreCase); // dosya yolu, adresi
-    readonly HashSet<string> _sent = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, Phone> _phones = [];        // gizli adres, telefon
     readonly HashSet<string> _have = [];                    // eksiksiz kaydedilen dosyaların telefondaki kimliği
     readonly Dictionary<string, NetworkStream> _coming = []; // kimliği belli süren aktarımlar
     readonly List<Job> _jobs = [];
-    List<string> _files = [];
     string _code = NewCode();
     string? _old;
     long _codeAt = Now, _oldUntil, _active = Now, _reported;
+    int _last;
+
+    sealed class Phone(int id, string kind, string device)
+    {
+        public int Id => id;
+        public string Kind => kind;
+        public string Device => device;
+        public long Seen = Now;
+        /// <summary>Sayfa gerçekten açıldı. Kamera uygulamasının bağlantıya önceden bakması telefon sayılmaz.</summary>
+        public bool Live;
+        public List<Shared> Files = [];
+        public readonly HashSet<NetworkStream> Open = [];
+        public bool Shown => Live && (Files.Count > 0 || Now - Seen < GoneMs);
+    }
 
     /// <summary>Kod, bağlı telefonlar ya da ilerleme değişti.</summary>
     public event Action? Changed;
-    public event Action<string>? Received;
+    public event Action<int, string>? Received;
+    /// <summary>Yeni bir telefonun sayfası açıldı.</summary>
+    public event Action<int>? Joined;
     /// <summary>Uzun süre kullanılmadığı için kapanmalı.</summary>
     public event Action? Idle;
 
@@ -99,18 +120,28 @@ sealed class TransferServer : IDisposable
     public string Url { get { lock (_gate) return $"http://{_listener.LocalEndpoint}/{_code}"; } }
     /// <summary>Kodun değişmesine kalan süre, milisaniye.</summary>
     public int Left { get { lock (_gate) return (int)Math.Clamp(CodeMs - (Now - _codeAt), 0, CodeMs); } }
-    public int Phones { get { lock (_gate) return _phones.Values.Count(t => Now - t < SeenMs); } }
+    /// <summary>Bağlantısı kapatılmamış telefonlar, bağlanma sırasıyla.</summary>
+    public List<PhoneInfo> Phones { get { lock (_gate) return [.. _phones.Values.Where(p => p.Shown).OrderBy(p => p.Id).Select(p => new PhoneInfo(p.Id, p.Kind, p.Device, Now - p.Seen < SeenMs, [.. p.Files]))]; } }
     public List<Job> Jobs { get { lock (_gate) return [.. _jobs]; } }
-    public bool Sent(string path) { lock (_gate) return _sent.Contains(path); }
 
-    public void Share(IEnumerable<string> files)
+    void With(int phone, Action<Phone> act)
     {
-        lock (_gate)
-        {
-            _files = [.. files];
-            foreach (var f in _files) _ids.TryAdd(f, NewKey());
-            _active = Now;
-        }
+        lock (_gate) { if (_phones.Values.FirstOrDefault(p => p.Id == phone) is not { } p) return; act(p); _active = Now; }
+        Changed?.Invoke();
+    }
+    /// <summary>Dosyaları yalnızca bu telefonun listesine koyar.</summary>
+    public void Give(int phone, IEnumerable<string> files) => With(phone, p => p.Files = [.. p.Files, .. files.Where(f => !p.Files.Any(x => x.Path.Equals(f, StringComparison.OrdinalIgnoreCase))).Select(f => new Shared(NewKey(), f, false))]);
+    public void Take(int phone, int index) => With(phone, p => { if (index >= 0 && index < p.Files.Count) p.Files = [.. p.Files.Where((_, i) => i != index)]; });
+    public void Empty(int phone) => With(phone, p => p.Files = []);
+    /// <summary>Bağlantıyı kapatır: gizli adres geçersiz olur, süren aktarımları kesilir. Öteki telefonlar etkilenmez.</summary>
+    public void End(int phone) { if (Find(phone) is { } key) Close(key, null); }
+    string? Find(int phone) { lock (_gate) return _phones.FirstOrDefault(p => p.Value.Id == phone).Key; }
+    void Close(string key, NetworkStream? keep)
+    {
+        List<NetworkStream> open;
+        lock (_gate) { if (!_phones.Remove(key, out var p)) return; open = [.. p.Open.Where(s => s != keep)]; _active = Now; }
+        foreach (var s in open) s.Dispose();
+        Changed?.Invoke();
     }
 
     /// <summary>Kullanıcı istedi: eski kod o anda geçersiz olur. Bağlı telefonlar etkilenmez.</summary>
@@ -131,7 +162,7 @@ sealed class TransferServer : IDisposable
             if (_stop.IsCancellationRequested) return;
             if (Now - _codeAt >= CodeMs) { Rotate(true); rotated = true; }
             idle = _jobs.Count == 0 && Now - _active > IdleMs;
-            phones = _phones.Values.Any(t => Now - t is >= SeenMs and < SeenMs + 1100); // az önce ayrılan var
+            phones = _phones.Values.Any(p => Now - p.Seen is >= SeenMs and < SeenMs + 1100 or >= GoneMs and < GoneMs + 1100); // az önce ayrılan var
         }
         if (rotated || phones) Changed?.Invoke();
         if (idle) Idle?.Invoke();
@@ -215,40 +246,61 @@ sealed class TransferServer : IDisposable
         {
             // QR'dan gelen telefon: geçerli kodu kendi gizli adresiyle değiştirir.
             string? phone = null;
+            var device = Device(q);
             lock (_gate)
                 if (q.Method == "GET" && key.Length > 0 && (key == _code || key == _old && Now < _oldUntil))
                 {
-                    _phones[phone = NewKey()] = _active = Now;
+                    // Aynı telefon yeniden okutursa ikinci bir bağlantı açılmaz, dosyaları yerinde kalır.
+                    if (device is not null) phone = _phones.FirstOrDefault(p => p.Value.Device == device).Key;
+                    device ??= NewKey();
+                    if (phone is null) _phones[phone = NewKey()] = new(++_last, Kind(q.Head.GetValueOrDefault("User-Agent") ?? ""), device);
+                    _phones[phone].Seen = _active = Now;
                     if (key == _code) Rotate(true); // kullanılan kod ekranda kalmasın
                 }
             if (phone is null) { await Send(stream, q.Path == "/favicon.ico" ? 404 : 403, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(Expired)); return; }
             Changed?.Invoke();
-            await Send(stream, 302, "text/plain", [], $"Location: /{phone}/\r\n");
+            await Send(stream, 302, "text/plain", [], $"Location: /{phone}/\r\nSet-Cookie: kanko={device}; Max-Age=31536000; Path=/; HttpOnly; SameSite=Lax\r\n");
             return;
         }
-        bool known, fresh;
-        lock (_gate)
-        {
-            fresh = (known = _phones.TryGetValue(key, out var seen)) && Now - seen >= SeenMs;
-            if (known) _phones[key] = _active = Now;
-        }
-        if (!known) { await Send(stream, 403, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(Expired)); return; }
-        if (fresh) Changed?.Invoke();
-
         var path = parts[1];
+        Phone? from;
+        bool fresh = false, joined = false;
+        lock (_gate)
+            if (_phones.TryGetValue(key, out from))
+            {
+                fresh = Now - from.Seen >= SeenMs;
+                joined = !from.Live && (path is "list" or "up");
+                if (joined) from.Live = true;
+                from.Seen = _active = Now;
+                from.Open.Add(stream);
+            }
+        if (from is null) { await Send(stream, 403, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(Expired)); return; }
+        if (joined) Joined?.Invoke(from.Id);
+        if (fresh || joined) Changed?.Invoke();
+        try { await Answer(stream, q, key, path, from, read); }
+        finally { lock (_gate) from.Open.Remove(stream); }
+    }
+
+    /// <summary>Telefonun daha önce aldığı rastgele sayı.</summary>
+    static string? Device(Request q) => q.Head.GetValueOrDefault("Cookie")?.Split(';').Select(c => c.Trim()).FirstOrDefault(c => c.StartsWith("kanko="))?[6..] is { Length: >= 16 and <= 40 } d && d.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? d : null;
+    static string Kind(string agent) => agent.Contains("iPhone") ? "ios" : agent.Contains("iPad") ? "ipad" : agent.Contains("Android") ? "android" : "";
+
+    async Task Answer(NetworkStream stream, Request q, string key, string path, Phone from, bool read)
+    {
         if (read && path == "") await SendAsset(stream, "phone.html");
-        else if (read && path == "list") await Send(stream, 200, "application/json", List());
+        else if (read && path == "list") await Send(stream, 200, "application/json", List(from));
         else if (read && path.StartsWith("a/") && Assets.Contains(path[2..])) await SendAsset(stream, path[2..]);
-        else if (read && path.StartsWith("f/")) await Download(stream, q, path[2..]);
-        else if (q.Method == "POST" && path == "up") await Upload(stream, q, key);
+        else if (read && path.StartsWith("f/")) await Download(stream, q, path[2..], from);
+        else if (q.Method == "POST" && path == "up") await Upload(stream, q, key, from);
+        else if (q.Method == "POST" && path == "bye") { Close(key, stream); await Send(stream, 200, "text/plain", []); }
         else if (read && path == "have") { bool have; lock (_gate) have = _have.Contains(key + "/" + q.Value("id")); await Send(stream, 200, "application/json", have ? "true"u8.ToArray() : "false"u8.ToArray()); }
         else await Send(stream, 404, "text/plain", "Not found"u8.ToArray());
     }
 
-    byte[] List()
+    byte[] List(Phone to)
     {
-        List<(string Id, string Path)> files;
-        lock (_gate) files = [.. _files.Select(f => (_ids[f], f))];
+        List<Shared> files;
+        lock (_gate) files = to.Files;
         return JsonSerializer.SerializeToUtf8Bytes(new
         {
             pc = Environment.MachineName,
@@ -266,10 +318,10 @@ sealed class TransferServer : IDisposable
     }
 
     // ---- Bilgisayardan telefona ----
-    async Task Download(NetworkStream stream, Request q, string id)
+    async Task Download(NetworkStream stream, Request q, string id, Phone owner)
     {
         string? path;
-        lock (_gate) path = _files.Find(f => _ids[f] == id);
+        lock (_gate) path = owner.Files.Find(f => f.Id == id)?.Path;
         FileStream file;
         try { file = path is null ? throw new FileNotFoundException() : new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { await Send(stream, 404, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(Page(L.T("Dosya bulunamadı"), L.T("Bilgisayarda taşınmış, silinmiş ya da listeden çıkarılmış olabilir.")))); return; }
@@ -286,7 +338,7 @@ sealed class TransferServer : IDisposable
             (partial ? $"Content-Range: bytes {from}-{to}/{size}\r\n" : "");
         await Head(stream, partial ? 206 : 200, to - from + 1, head);
         if (q.Method == "HEAD") return;
-        var job = Begin(new Job(name, false, size) { Done = from });
+        var job = Begin(new Job(owner.Id, name, false, size) { Done = from });
         try
         {
             file.Position = from;
@@ -299,7 +351,7 @@ sealed class TransferServer : IDisposable
                 left -= n;
                 Step(job, n);
             }
-            if (to == size - 1) lock (_gate) _sent.Add(path!);
+            if (to == size - 1) lock (_gate) owner.Files = [.. owner.Files.Select(f => f.Id == id ? f with { Sent = true } : f)];
         }
         finally { End(job); }
     }
@@ -320,24 +372,24 @@ sealed class TransferServer : IDisposable
     }
 
     // ---- Telefondan bilgisayara ----
-    async Task Upload(NetworkStream stream, Request q, string phone)
+    async Task Upload(NetworkStream stream, Request q, string phone, Phone from)
     {
         // Kopan dosya yeniden geliyorsa yarım kalan bağlantı zaman aşımını beklemeden bırakılır.
         var id = q.Value("id") is { Length: > 0 and <= 40 } own ? phone + "/" + own : null;
         NetworkStream? old = null;
         if (id is not null) lock (_gate) { _coming.Remove(id, out old); _coming[id] = stream; }
         old?.Dispose();
-        try { await Receive(stream, q, id); }
+        try { await Receive(stream, q, id, from); }
         finally { if (id is not null) lock (_gate) if (_coming.GetValueOrDefault(id) == stream) _coming.Remove(id); }
     }
 
-    async Task Receive(NetworkStream stream, Request q, string? id)
+    async Task Receive(NetworkStream stream, Request q, string? id, Phone from)
     {
         if (!q.Head.TryGetValue("Content-Length", out var text) || !long.TryParse(text, NumberStyles.None, null, out var size)) { await Send(stream, 411, "text/plain", []); return; }
         if (size > Space() - (64L << 20)) { await Send(stream, 507, "text/plain", []); return; } // diski sonuna kadar doldurma
         var name = SafeName(q.Value("name") ?? "");
         if (q.Head.TryGetValue("Expect", out var expect) && expect.StartsWith("100")) await stream.WriteAsync("HTTP/1.1 100 Continue\r\n\r\n"u8.ToArray(), _stop.Token);
-        var job = Begin(new Job(name, true, size));
+        var job = Begin(new Job(from.Id, name, true, size));
         string? temp = null, saved = null;
         try
         {
@@ -373,7 +425,7 @@ sealed class TransferServer : IDisposable
             if (saved is null && temp is not null) try { File.Delete(temp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         if (id is not null) lock (_gate) _have.Add(id);
-        Received?.Invoke(saved);
+        Received?.Invoke(from.Id, saved);
         await Send(stream, 200, "application/json", JsonSerializer.SerializeToUtf8Bytes(new { name = Path.GetFileName(saved) }));
     }
 

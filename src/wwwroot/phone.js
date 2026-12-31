@@ -1,45 +1,75 @@
 'use strict';
+// Eski telefonlarda da çalışmalı, yeni yazım biçimi kullanma (bkz. lang.js).
 // QR okutan telefonda açılan sayfa: sıradaki dosyaları bilgisayara yollar, bilgisayarın paylaştıklarını listeler.
 const send = () => {}; // sky.js uygulamada başlık çubuğunun rengini bununla bildirir
 const $ = id => document.getElementById(id);
 const queue = [];
 let failed = [], cut = false, total = 0, done = 0, count = 0, request = null, moved = 0;
-let busy = false, free = Infinity, shown = '', misses = 0;
+let busy = false, free = Infinity, shown = '', misses = 0, over_ = false;
+const AGENT = navigator.userAgent, KEEP = 300 * 2 ** 20;
 
 function ended(on) {
-  $('ended').hidden = !on; $('up').hidden = $('down').hidden = on;
+  $('ended').hidden = !on; $('up').hidden = $('down').hidden = $('bye').hidden = on;
+  text($('why'), over_ ? T('Bağlantıyı bitirdin') : T('Bağlantı kapandı')); if (on) $('inside').hidden = true;
 }
 async function refresh() {
+  if (over_) return;
   try {
     const r = await fetch('list', { cache: 'no-store' });
     if (r.status === 403) return ended(true);
     const m = await r.json();
+    if (over_) return;
     misses = 0; ended(false); free = m.free;
     if (cut) { cut = false; next(); }
     text($('pc'), T`${m.pc} bilgisayarına bağlısın`);
     const key = JSON.stringify(m.files);
     if (key === shown) return;
     shown = key; $('none').hidden = m.files.length > 0;
-    $('files').replaceChildren(...m.files.map(f => h('li', {}, h('div', { class: 'row' }, h('div', {}, h('span', { class: 'name' }, f.name), h('small', {}, bytes(f.size))),
+    refill($('files'), ...m.files.map(f => h('li', {}, h('div', { class: 'row' }, h('div', {}, h('span', { class: 'name' }, f.name), h('small', {}, bytes(f.size))),
       f.picture ? h('a', { class: 'btn', href: `f/${f.id}?ac=1`, target: '_blank', rel: 'noopener', 'aria-label': T`${f.name} aç` }, T('Aç')) : null,
       h('a', { class: 'btn', href: 'f/' + f.id, download: f.name, 'aria-label': T`${f.name} indir` }, T('İndir'))))));
-  } catch { if (++misses >= 3 && !busy && !cut) ended(true); } // bilgisayar uykuya geçti ya da aktarım kapandı
+  } catch (e) { if (over_) return; if (++misses >= 3 && !busy && !cut) ended(true); } // bilgisayar uykuya geçti ya da aktarım kapandı
 }
 function enqueue(files) {
   if (total === done) total = done = 0;
   for (const f of files) {
     const info = h('small', {}, T('Sırada')), bar = h('i'), track = h('span', { class: 'bar', hidden: true }, bar), again = h('button', { class: 'btn', hidden: true, onclick: () => { failed = failed.filter(j => j !== job); again.hidden = true; job.tries = 0; queue.push(job); cut = false; next(); } }, T('Tekrar dene'));
-    const job = { f, id: `${Date.now().toString(36)}-${++count}`, tries: 0, retry: false, info, bar, track, again };
+    const job = { f, id: `${Date.now().toString(36)}-${++count}`, tries: 0, retry: false, body: null, info, bar, track, again };
     job.row = h('li', {}, h('div', { class: 'row' }, h('div', {}, h('span', { class: 'name' }, f.name), info, track), again));
     $('sending').append(job.row);
     queue.push(job); total++;
   }
   next();
 }
+/** Dosyayı telefonun belleğine alır. Bulutta duran fotoğraflar böyle okununca gönderilebilir hâle gelir. */
+function read(f) {
+  return new Promise((ok, no) => {
+    const r = new FileReader(), limit = setTimeout(() => { r.abort(); no(new Error('timeout')); }, 120000);
+    r.onload = () => { clearTimeout(limit); ok(r.result); };
+    r.onerror = () => { clearTimeout(limit); no(r.error); };
+    r.readAsArrayBuffer(f);
+  });
+}
+/** Aktarım sürerken yanlışlıkla basılmasın diye ikinci kez basılması istenir. */
+let sure = false;
+function bye() {
+  if ((busy || cut) && !sure) { sure = true; return text($('bye'), T('Aktarım bitmedi, yine de bitir')); }
+  over_ = true; queue.length = 0; failed = []; cut = true;
+  if (request) request.abort();
+  fetch('bye', { method: 'POST' }).catch(() => {});
+  $('lost').hidden = true; ended(true);
+}
+/** Bazı QR okuyucular sayfayı kendi içlerinde açar ve dosya seçtirmez; oradan çıkmanın yolu gösterilir. */
+function inside() { if (!over_) { $('url').value = location.href; $('inside').hidden = false; } }
+function copy() {
+  const u = $('url'); u.focus(); u.select(); u.setSelectionRange(0, u.value.length);
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) { /* adres seçili kalır, elle kopyalanır */ }
+  if (ok) text($('copy'), T('Kopyalandı'));
+}
 /** Sıranın genel durumu: kaçı gitti, bağlantı koptu mu, elle denenecek kalan var mı? */
 function summary() {
   const left = queue.length + failed.length;
-  $('stay').hidden = !busy && !cut;
+  $('stay').hidden = !busy && !cut; text($('bye'), T('Bağlantıyı bitir')); sure = false;
   text($('stay'), cut ? T('Bağlantı koptu. Telefon aynı Wi‑Fi’ye dönünce kalanlar kendiliğinden gönderilir.') : T('Aktarım bitene kadar bu sayfa açık, ekran da açık kalsın.'));
   $('sum').hidden = total < 2; text($('sum'), T`${done} / ${total} dosya gönderildi`);
   $('rest').hidden = !(cut || !busy && failed.length > 1); text($('rest'), T`Kalanları gönder (${left})`);
@@ -56,10 +86,12 @@ async function next() {
   if (!job) { for (const j of failed) $('sending').prepend(j.row); return summary(); }
   const { f, info, bar, track, again } = job;
   const over = () => { busy = false; request = null; next(); };
-  const fail = why => { track.hidden = true; again.hidden = false; text(info, why); failed.push(job); over(); };
-  const saved = () => { track.hidden = true; info.className = 'ok'; text(info, T`Bilgisayara kaydedildi, ${bytes(f.size)}`); done++; over(); };
+  const fail = why => { job.body = null; track.hidden = true; again.hidden = false; text(info, why); failed.push(job); over(); };
+  const saved = () => { job.body = null; track.hidden = true; info.className = 'ok'; text(info, T`Bilgisayara kaydedildi, ${bytes((job.body || f).size)}`); done++; over(); };
+  const gone = () => fail(T('Telefon bu dosyayı veremedi. Bulutta duruyorsa önce telefona indir.'));
   // Kopan dosya sıranın başına döner; bağlantı varken de gitmiyorsa ötekileri bekletmez.
   const lost = () => {
+    if (over_) return;
     if (++job.tries >= 4) return fail(T('Gönderilemedi'));
     job.retry = cut = true; track.hidden = true; text(info, T('Bağlantı bekleniyor')); queue.unshift(job); over();
   };
@@ -67,24 +99,51 @@ async function next() {
   if (f.size > free - 2 ** 26) return fail(T('Bilgisayarda bu dosyaya yer yok'));
   track.hidden = false; bar.style.width = 0; info.className = ''; text(info, `0 / ${bytes(f.size)}`);
   if (job.retry) { // Kopmadan hemen önce kaydedilmiş olabilir, ikinci kez gönderilmesin.
-    try { const r = await fetch('have?id=' + job.id, { cache: 'no-store', signal: AbortSignal.timeout?.(8000) }); if (r.status === 200 && await r.json()) return saved(); } catch { return lost(); }
+    try {
+      const r = await Promise.race([fetch('have?id=' + job.id, { cache: 'no-store' }), new Promise((_, no) => setTimeout(no, 8000))]);
+      if (r.status === 200 && await r.json()) return saved();
+    } catch (e) { return lost(); }
   }
+  // İlk denemede gitmeyen ya da boyu bilinmeyen dosya önce okunur: okunamıyorsa sorun ağda değil, dosyadadır.
+  if ((job.retry || !f.size) && !job.body) {
+    try {
+      if (f.size > KEEP) await read(f.slice(0, 1));
+      else { text(info, T('Hazırlanıyor')); job.body = new Blob([await read(f)]); }
+    } catch (e) { return gone(); }
+    if (over_) return;
+  }
+  const body = job.body || f;
   const x = request = new XMLHttpRequest();
   moved = Date.now();
   x.open('POST', `up?id=${job.id}&name=` + encodeURIComponent(f.name));
-  x.upload.onprogress = e => { moved = Date.now(); bar.style.width = 100 * e.loaded / Math.max(1, f.size) + '%'; text(info, `${bytes(Math.min(e.loaded, f.size))} / ${bytes(f.size)}`); };
+  x.upload.onprogress = e => { moved = Date.now(); bar.style.width = 100 * e.loaded / Math.max(1, body.size) + '%'; text(info, `${bytes(Math.min(e.loaded, body.size))} / ${bytes(body.size)}`); };
   x.onload = () => {
     if (x.status === 200) return saved();
     if (x.status === 403) { queue.unshift(job); busy = false; cut = true; summary(); return ended(true); }
     fail(x.status === 507 ? T('Bilgisayarda bu dosyaya yer yok') : T('Gönderilemedi'));
   };
   x.onerror = x.onabort = lost;
-  x.send(f);
+  x.send(body);
 }
 $('rest').addEventListener('click', resume);
 setInterval(() => { if (request && Date.now() - moved > 30000) request.abort(); }, 5000); // telefon uyuyunca bağlantı sessizce ölebilir
 $('pick').addEventListener('change', e => { enqueue([...e.target.files]); e.target.value = ''; });
-sky.update(); refresh();
+$('bye').addEventListener('click', bye);
+$('copy').addEventListener('click', copy);
+// Uygulama içi tarayıcı: Android "wv" yazar, iPhone'da "Safari" yazısı bulunmaz.
+if (/; wv\)/.test(AGENT) || /iPhone|iPad/.test(AGENT) && !/Safari\//.test(AGENT)) inside();
+// Android'de dosya seçici açılınca sayfa arkada kalır. Düğmeye basıldığı hâlde öyle olmadıysa seçici hiç açılmamıştır.
+if (/Android/.test(AGENT)) $('pick').addEventListener('click', () => {
+  let opened = false; const seen = () => { opened = true; };
+  window.addEventListener('blur', seen); document.addEventListener('visibilitychange', seen); $('pick').addEventListener('change', seen);
+  setTimeout(() => {
+    window.removeEventListener('blur', seen); document.removeEventListener('visibilitychange', seen); $('pick').removeEventListener('change', seen);
+    if (!opened && document.hasFocus()) inside();
+  }, 2500);
+});
+const paint = () => { try { sky.update(); } catch (e) { /* manzara çizilemese de aktarım çalışmalı */ } };
+paint(); refresh();
+window.kanko = true;
 setInterval(() => { if (!document.hidden) refresh(); }, 2500);
-setInterval(() => { if (!document.hidden) sky.update(); }, 60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { misses = 0; refresh(); sky.update(); } });
+setInterval(() => { if (!document.hidden) paint(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { misses = 0; refresh(); paint(); } });

@@ -12,7 +12,13 @@
 <div id="scene" aria-hidden="true"></div>
 <main>
   <header><h1>Kanko Desktop</h1><p id="pc"></p></header>
-  <section class="g" id="ended" role="alert" hidden><h2>Bağlantı kapandı</h2><p>Devam etmek için bilgisayardaki QR kodu yeniden okut.</p><p class="note" id="lost" hidden></p></section>
+  <section class="g" id="ended" role="alert" hidden><h2 id="why">Bağlantı kapandı</h2><p>Devam etmek için bilgisayardaki QR kodu yeniden okut.</p><p class="note" id="lost" hidden></p></section>
+  <section class="g" id="inside" hidden>
+    <h2>Fotoğraf seçilemiyor mu?</h2>
+    <p class="note">Bu sayfa başka bir uygulamanın içinde açılmış. Adresi kopyala, Chrome ya da Safari’de aç.</p>
+    <input id="url" readonly aria-label="Sayfanın adresi">
+    <button class="btn" id="copy">Adresi kopyala</button>
+  </section>
   <section class="g" id="up">
     <h2>Bilgisayara gönder</h2>
     <label class="pick"><input id="pick" type="file" multiple><span>Dosya ya da fotoğraf seç</span></label>
@@ -26,11 +32,13 @@
     <p class="note" id="none">Bilgisayarda seçilen dosyalar burada görünür.</p>
     <ul id="files"></ul>
   </section>
+  <button class="btn" id="bye">Bağlantıyı bitir</button>
 </main>
 <script src="a/en.js"></script>
 <script src="a/lang.js"></script>
 <script src="a/ui.js"></script>
 <script src="a/sky.js"></script>
 <script src="a/phone.js"></script>
+<script src="a/old.js"></script>
 </body>
 </html>

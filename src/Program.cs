@@ -109,17 +109,49 @@ static class Program
             var source = Path.Combine(folder, "dilekçe ğüş.txt");
             File.WriteAllText(source, "merhaba");
             using var server = new Transfer.TransferServer(new("sınama", System.Net.IPAddress.Loopback, System.Net.IPAddress.Parse("255.0.0.0")), Path.Combine(AppContext.BaseDirectory, "wwwroot"), Path.Combine(folder, "gelen"));
-            server.Share([source]);
             using var http = new HttpClient();
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (iPhone)");
             var old = server.Url;
             server.Renew();
             Check((await http.GetAsync(old)).StatusCode == System.Net.HttpStatusCode.Forbidden, "yenilenen eski kod geçmemeli");
             var used = server.Url;
             var page = await http.GetAsync(used);
-            Check(page.IsSuccessStatusCode && server.Url != used && server.Phones == 1, "telefon bağlanmalı, kullanılan kod değişmeli");
+            Check(page.IsSuccessStatusCode && server.Url != used && server.Phones.Count == 0, "telefon bağlanmalı, kullanılan kod değişmeli");
             var root = page.RequestMessage!.RequestUri!;
+            var joined = 0;
+            server.Joined += _ => joined++;
+            await http.GetStringAsync(new Uri(root, "list"));
+            Check(server.Phones is [{ Kind: "ios", Online: true }] && joined == 1, "sayfası açılan telefon görünmeli");
+            var first = server.Phones[0].Id;
+            server.Give(first, [source, source.ToUpperInvariant()]);
+            Check(server.Phones[0].Files.Count == 1, "aynı dosya bir kez eklenmeli");
             using var list = System.Text.Json.JsonDocument.Parse(await http.GetStringAsync(new Uri(root, "list")));
-            Check(await http.GetStringAsync(new Uri(root, "f/" + list.RootElement.GetProperty("files")[0].GetProperty("id").GetString())) == "merhaba" && server.Sent(source), "telefona indirme");
+            Check(await http.GetStringAsync(new Uri(root, "f/" + list.RootElement.GetProperty("files")[0].GetProperty("id").GetString())) == "merhaba" && server.Phones[0].Files[0].Sent, "telefona indirme");
+            // İkinci telefon ayrı bir bağlantıdır: ötekinin dosyasını ne görür ne indirir, bağlantısı tek başına biter.
+            var handler = new HttpClientHandler();
+            using (var other = new HttpClient(handler))
+            {
+                var second = (await other.GetAsync(server.Url)).RequestMessage!.RequestUri!;
+                Check(!(await other.GetStringAsync(new Uri(second, "list"))).Contains("dilek") && server.Phones.Count == 2 && joined == 2, "ikinci telefon ayrı olmalı");
+                Check((await other.GetAsync(new Uri(second, "f/" + server.Phones[0].Files[0].Id))).StatusCode == System.Net.HttpStatusCode.NotFound, "başkasının dosyası inmemeli");
+                var own = Path.Combine(folder, "ikinci.txt");
+                File.WriteAllText(own, "ikinci");
+                server.Give(server.Phones[1].Id, [own]);
+                Check((await other.GetStringAsync(new Uri(second, "list"))).Contains("ikinci.txt") && !(await http.GetStringAsync(new Uri(root, "list"))).Contains("ikinci.txt"), "dosya yalnızca seçilen telefona gitmeli");
+                Check((await other.GetAsync(server.Url)).RequestMessage!.RequestUri == second && server.Phones.Count == 2, "yeniden okutan telefon aynı bağlantıda kalmalı");
+                using var live = new System.Net.Sockets.TcpClient();
+                await live.ConnectAsync(root.Host, root.Port);
+                await live.GetStream().WriteAsync(System.Text.Encoding.ASCII.GetBytes($"POST {second.AbsolutePath}up?id=z&name=z.jpg HTTP/1.1\r\nContent-Length: 900\r\n\r\nyarim"));
+                for (var i = 0; i < 50 && server.Jobs.Count == 0; i++) await Task.Delay(50);
+                Check(server.Jobs is [{ } running] && running.Phone == server.Phones[1].Id, "aktarımın telefonu");
+                server.End(server.Phones[1].Id);
+                for (var i = 0; i < 50 && server.Jobs.Count > 0; i++) await Task.Delay(50);
+                Check(server.Jobs.Count == 0 && server.Phones.Count == 1 && (await other.GetAsync(new Uri(second, "list"))).StatusCode == System.Net.HttpStatusCode.Forbidden && (await http.GetAsync(new Uri(root, "list"))).IsSuccessStatusCode, "bilgisayar tek bağlantıyı kapatabilmeli");
+                second = (await other.GetAsync(server.Url)).RequestMessage!.RequestUri!;
+                await other.GetStringAsync(new Uri(second, "list"));
+                Check(server.Phones is [_, { Files.Count: 0 }], "yeniden bağlanan telefon boş listeyle başlamalı");
+                Check((await other.PostAsync(new Uri(second, "bye"), null)).IsSuccessStatusCode && server.Phones.Count == 1 && (await other.GetAsync(new Uri(second, "list"))).StatusCode == System.Net.HttpStatusCode.Forbidden, "telefon bağlantıyı kapatabilmeli");
+            }
             for (var i = 0; i < 2; i++) await http.PostAsync(new Uri(root, "up?name=" + Uri.EscapeDataString("fotoğraf.jpg")), new ByteArrayContent([1, 2, 3]));
             Check(string.Join("|", Directory.GetFiles(Path.Combine(folder, "gelen")).Select(Path.GetFileName).Order()) == "fotoğraf (2).jpg|fotoğraf.jpg", "telefondan gelen dosyalar");
             // Kopan aktarım yarım dosya bırakmamalı, aynı dosya yeniden gelince tek kez kaydedilmeli.

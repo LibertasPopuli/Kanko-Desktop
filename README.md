@@ -24,7 +24,7 @@ Uygulama imzalı olmadığı için Windows "bilinmeyen yayıncı" uyarısı gös
 - Zamanlayıcı ve hatırlatıcı: geri sayım, tekrarlanabilen hatırlatıcılar; bildirimler sağ altta, adada ya da mini pencerede
 - Notlar: yazdıkça kaydedilen, şifreli saklanan notlar; adadan ve mini pencereden okunur
 - Dosya dönüştürme: resim, PDF, Word, metin ve UYAP Doküman Editörü (UDF) dosyaları arasında; PDF'te sayfa silme, döndürme, sıralama, bölme, birleştirme, numara, damga, şifre ve verilen boyutun altına küçültme; TIFF sayfalarını ayırma, fotoğraftan konum bilgisini silme, belgelerdeki resimleri çıkarma. Uygulama penceresine, adaya ya da mini pencereye sürükleyip bırakılabilir. Her şey bilgisayarda yapılır, asıl dosya değişmez
-- QR Transfer: telefonun kamerasıyla QR okutup aynı ağdaki iPhone ya da Android telefonla iki yönlü dosya aktarımı. Telefona uygulama gerekmez, dosyalar internete çıkmaz. Kod 30 saniyede bir değişir; ilk kullanımda güvenlik duvarı kuralı için bir kez yönetici izni istenir
+- QR Transfer: telefonun kamerasıyla QR okutup aynı ağdaki iPhone ya da Android telefonlarla iki yönlü dosya aktarımı. Her telefon ayrı bir bağlantıdır, dosya yalnızca seçilen telefona gider. Telefona uygulama gerekmez, dosyalar internete çıkmaz. Kod 30 saniyede bir değişir; ilk kullanımda güvenlik duvarı kuralı için bir kez yönetici izni istenir
 - Koyu görünüm (isteğe bağlı): sürekli ya da yalnızca güneş battıktan sonra
 - Dört manzara: dağ, şehir, deniz ya da sade gökyüzü; hepsi bilgisayarın saatine göre değişir
 - Türkçe ya da İngilizce: ilk açılışta sorulur, Ayarlar’dan istendiğinde değişir (metinler `src/wwwroot/en.js`, denetim `tools/dil.py`)

@@ -338,6 +338,13 @@ input.mb { width: 68px; color: var(--ink); }
 .flow .drop { min-height: 264px; } .flow .drop.small { min-height: 92px; }
 .flow .files { margin-bottom: 28px; } .flow small { display: block; } .files small.ok { color: var(--acc); }
 .job { margin-bottom: 24px; } .job p { overflow-wrap: anywhere; } .job .progress { margin-top: 8px; }
+.phone { padding: 18px 20px 20px; margin-bottom: 18px; border-radius: 24px; background: var(--up); border: 1px solid var(--line); }
+.phone.over { border-color: var(--acc); background: var(--up2); }
+.phone .head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0 0 14px; } .phone .head > div { flex: 1; min-width: 0; }
+.phone input { width: 100%; padding: 2px 8px; margin-left: -9px; border: 1px solid transparent; border-radius: 10px; background: none; color: var(--ink); font: 500 18px/1.4 Outfit, "Segoe UI", sans-serif; text-overflow: ellipsis; } .phone input:hover, .phone input:focus { border-color: #ffffff59; }
+.phone .drop { margin-bottom: 0; } .flow .phone .drop.small { min-height: 74px; } .flow .phone .files { margin: 14px 0 0; border-top: 0; } .phone .files li:last-child { border-bottom: 0; padding-bottom: 0; } .phone > .link { margin-top: 12px; }
+.phone .job { margin: 16px 0 0; } .phone .head + p { margin: 0; }
+.ask h2 { margin: 0 0 4px; } .ask p { color: var(--soft); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .ask .who { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 .sc-send { display: flex; align-items: center; gap: 24px; } .sc-send div { display: grid; gap: 4px; } .sc-send b { font-weight: 500; } .sc-send div span { color: var(--soft); }
 .sc-qr { display: grid; place-content: center; width: 92px; height: 92px; border-radius: 20px; background: var(--solid); color: #121830; } .sc-qr .icon { width: 56px; height: 56px; }
 @media (max-width: 1000px) { .transfer { grid-template-columns: 216px minmax(0, 1fr); gap: 28px; } .qr { width: 216px; height: 216px; } .qr .code svg { width: 206px; height: 206px; } }

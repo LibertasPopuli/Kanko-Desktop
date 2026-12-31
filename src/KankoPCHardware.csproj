@@ -15,7 +15,7 @@
     <!-- Program dosyasının ve paketin adı (KankoPCHardware) değişmez; değişirse eski sürümler güncelleme alamaz. -->
     <Product>Kanko Desktop</Product>
     <!-- Yeni sürüm yayınlamak için yalnızca bu numarayı artırıp main dalına gönderin. -->
-    <Version>1.20.2</Version>
+    <Version>1.21.0</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <NoWarn>$(NoWarn);MSB3277</NoWarn>

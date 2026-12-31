@@ -7,11 +7,12 @@ function add(el, attrs, kids) {
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (v !== undefined && v !== false) el.setAttribute(k, v === true ? '' : v);
   }
-  el.append(...kids.flat().filter(x => x !== null && x !== undefined));
+  el.append(...[].concat(...kids).filter(x => x !== null && x !== undefined));
   return el;
 }
 const h = (tag, attrs, ...kids) => add(document.createElement(tag), attrs, kids);
 const s = (tag, attrs, ...kids) => add(document.createElementNS(SVG, tag), attrs, kids);
+const refill = (el, ...kids) => { el.textContent = ''; el.append(...kids); };
 const text = (el, v) => { if (el.textContent !== v) el.textContent = v; };
 
 const fmt = (v, d = 0) => v === undefined || v === null || !isFinite(v) ? '–'
@@ -32,7 +33,7 @@ function chart(title, series, opt) {
   const fills = opt.area ? series.map(x => { const id = 'fill' + grads++; return [s('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 }, s('stop', { offset: 0, 'stop-color': x.color, 'stop-opacity': .34 }), s('stop', { offset: 1, 'stop-color': x.color, 'stop-opacity': 0 })), s('path', { class: 'fill', fill: `url(#${id})` })]; }) : [];
   const cross = s('line', { class: 'cross', y1: TOP, y2: H - B, visibility: 'hidden', 'vector-effect': 'non-scaling-stroke' });
   const plot = s('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none' },
-    opt.area ? null : [0, .5, 1].map(f => s('line', { class: 'rule', x1: 0, x2: W, y1: TOP + f * (H - TOP - B), y2: TOP + f * (H - TOP - B), 'vector-effect': 'non-scaling-stroke' })), fills.flat(), paths, cross);
+    opt.area ? null : [0, .5, 1].map(f => s('line', { class: 'rule', x1: 0, x2: W, y1: TOP + f * (H - TOP - B), y2: TOP + f * (H - TOP - B), 'vector-effect': 'non-scaling-stroke' })), [].concat(...fills), paths, cross);
   // Yazılar esnemesin diye grafiğin üstüne ayrı bir katman olarak konur.
   const top = h('span'), box = h('div', { class: 'chart' }, plot);
   const label = 'position:absolute;font-size:11px;color:var(--dim);';
@@ -70,9 +71,9 @@ function chart(title, series, opt) {
       const last = history[history.length - 1];
       if (opt.fit) span = Math.max(1000, last.time - history[0].time);
       data = history.filter(p => last.time - p.time <= span);
-      const all = data.flatMap(p => series.map(q => q.get(p)).filter(v => v !== undefined && v !== null));
+      const all = [].concat(...data.map(p => series.map(q => q.get(p)).filter(v => v !== undefined && v !== null)));
       const peak = Math.max(0, ...all), least = Math.min(peak, ...all), room = Math.max(opt.fit, (peak - least) * 1.5);
-      const max = opt.fit ? (peak + least + room) / 2 : opt.max ?? Math.max(opt.min, peak * 1.15), low = opt.fit ? max - room * 1.25 : 0;
+      const max = opt.fit ? (peak + least + room) / 2 : opt.max !== undefined ? opt.max : Math.max(opt.min, peak * 1.15), low = opt.fit ? max - room * 1.25 : 0;
       series.forEach((q, i) => {
         let d = '', pen = 'M', prev = 0, first, x = 0;
         for (const p of data) {
@@ -80,11 +81,11 @@ function chart(title, series, opt) {
           if (v === undefined || v === null || !isFinite(v)) { pen = 'M'; continue; }
           if (p.time - prev > (opt.fit ? 60000 : 5000)) pen = 'M'; // uyku sonrası boşluğu çizgiyle doldurma
           prev = p.time;
-          x = (W * (1 - (last.time - p.time) / span)).toFixed(1); if (pen === 'M' && first !== undefined && opt.area) pen = 'L'; first ??= x;
+          x = (W * (1 - (last.time - p.time) / span)).toFixed(1); if (pen === 'M' && first !== undefined && opt.area) pen = 'L'; if (first === undefined) first = x;
           d += `${pen}${x} ${(TOP + (1 - Math.min(1, (v - low) / (max - low))) * (H - TOP - B)).toFixed(1)}`;
           pen = 'L';
         }
-        paths[i].setAttribute('d', d); fills[i]?.[1].setAttribute('d', d && `${d}L${x} ${H}L${first} ${H}Z`);
+        paths[i].setAttribute('d', d); if (fills[i]) fills[i][1].setAttribute('d', d && `${d}L${x} ${H}L${first} ${H}Z`);
         text(vals[i], opt.format(q.get(last)));
       });
       text(top, opt.format(max));

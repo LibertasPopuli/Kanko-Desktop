@@ -25,7 +25,7 @@ const sky = (() => {
     return { alt, up, part: up ? (local - rise) / (2 * half) : ((local - set + 1440) % 1440) / (1440 - 2 * half), phase: ((date / 864e5 - 10962.76) / 29.530588 % 1 + 1) % 1 };
   }
   function colors(alt) {
-    const i = Math.max(1, looks.findIndex(l => l[0] >= alt)), j = alt >= looks.at(-1)[0] ? looks.length - 1 : i, [a, x] = looks[j - 1], [b, y] = looks[j], t = clamp((alt - a) / (b - a));
+    const i = Math.max(1, looks.findIndex(l => l[0] >= alt)), j = alt >= looks[looks.length - 1][0] ? looks.length - 1 : i, [a, x] = looks[j - 1], [b, y] = looks[j], t = clamp((alt - a) / (b - a));
     return x.map((c, k) => c.map((v, n) => Math.round(v + (y[k][n] - v) * t)));
   }
   const hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
@@ -50,7 +50,7 @@ const sky = (() => {
   /** Üç sıra bina; öndeki iki sıranın pencereleri hava kararınca yanar. */
   function city() {
     const rnd = random(11);
-    return [['h0', 70, 250, 34, 70, 0], ['h1', 50, 185, 40, 84, .55], ['h2', 24, 110, 44, 96, .8]].flatMap(([fill, low, high, thin, wide, glow]) => {
+    return [].concat(...[['h0', 70, 250, 34, 70, 0], ['h1', 50, 185, 40, 84, .55], ['h2', 24, 110, 44, 96, .8]].map(([fill, low, high, thin, wide, glow]) => {
       let walls = '', panes = '', x = -400;
       while (x < 1680) {
         const w = thin + rnd() * (wide - thin), y = 585 - low - rnd() * (high - low) * (.55 + .45 * Math.sin((x + 500) / 330) ** 2), roof = rnd();
@@ -61,7 +61,7 @@ const sky = (() => {
       }
       const round = d => d.replace(/\d+\.\d+/g, n => (+n).toFixed(1));
       return [s('path', { style: `fill:var(--${fill})`, d: round(walls) }), glow ? s('path', { class: 'lamps', 'data-glow': glow, d: round(panes), fill: '#ffd9a0' }) : null].filter(Boolean);
-    });
+    }));
   }
   /** Bir manzara çizer. small: ayarlardaki küçük örnek; renk geçişlerini arkadaki büyük manzaradan alır. */
   function make(kind, small) {
@@ -111,7 +111,7 @@ const sky = (() => {
     const k = dim(alt); return c.map((v, i) => names[i] === 'glass' ? night : names[i] === 'sun' ? [214, 158, 96] : v.map(n => Math.round(n * k)));
   }
   function update(date = new Date()) {
-    if (parts?.el.dataset.scene !== scene) { parts = make(scene); document.getElementById('scene').replaceChildren(parts.el); }
+    if (!parts || parts.el.dataset.scene !== scene) { parts = make(scene); refill(document.getElementById('scene'), parts.el); }
     const now = sun(date), c = look(now.alt), root = document.documentElement.style, top = hex(c[0]);
     last = now;
     document.documentElement.dataset.scene = scene;

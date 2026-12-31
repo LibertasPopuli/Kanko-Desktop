@@ -6,7 +6,7 @@
 [hidden] { display: none !important; }
 body { margin: 0; min-height: 100vh; min-height: 100dvh; background: var(--s0); color: #fff; }
 h1, h2, p, ul { margin: 0; padding: 0; }
-#scene, #scene svg { position: fixed; inset: 0; width: 100%; height: 100%; }
+#scene, #scene svg { position: fixed; top: 0; left: 0; width: 100%; height: 100%; }
 main { position: relative; max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 28px) 18px calc(env(safe-area-inset-bottom) + 28px); display: grid; gap: 16px; }
 header { padding: 0 6px 10px; text-shadow: 0 1px 14px #0a103066; }
 h1 { font-size: 32px; font-weight: 500; letter-spacing: -.01em; }
@@ -17,14 +17,15 @@ h2 { font-size: 19px; font-weight: 500; margin-bottom: 14px; }
 .pick { position: relative; display: grid; place-content: center; min-height: 56px; padding: 0 20px; border-radius: 28px; background: #fff; color: var(--on); font-weight: 500; font-size: 18px; text-align: center; cursor: pointer; }
 .pick:active { background: #ffffffd9; }
 .pick:focus-within { outline: 2px solid #fff; outline-offset: 3px; }
-.pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-#stay, #sum, #lost { margin-top: 12px; } #rest { width: 100%; margin-top: 14px; }
+.pick input { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+#stay, #sum, #lost { margin-top: 12px; } #rest, #bye, #copy { width: 100%; } #rest, #copy { margin-top: 14px; }
+#url { width: 100%; margin-top: 14px; padding: 11px 16px; border: 1px solid #ffffff38; border-radius: 16px; background: none; color: inherit; font: inherit; font-size: 16px; }
 ul { list-style: none; }
 #sending:not(:empty) { margin-top: 10px; }
 li { padding: 13px 0; border-top: 1px solid #ffffff26; }
 #files li:first-child, #sending li:first-child { border-top: 0; }
 #files li:last-child { padding-bottom: 0; }
-.row { display: flex; align-items: center; gap: 12px; }
+.row { display: flex; align-items: center; } .row > * + * { margin-left: 12px; }
 .row > div { flex: 1; min-width: 0; }
 .name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 small { display: block; font-size: 15px; color: #ffffffd9; }

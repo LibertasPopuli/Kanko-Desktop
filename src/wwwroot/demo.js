@@ -1,6 +1,6 @@
 'use strict';
 // Uygulama dışında, tarayıcıda arayüzü denemek için uydurma veriler.
-{ const seen = new URLSearchParams(location.search).get('seen'); receive({ type: 'app', version: '1.20.2', language: seen === 'ilk' ? new URLSearchParams(location.search).get('dil') : LANG, first: seen === 'ilk', seen: seen === 'ilk' ? null : seen || '1.19.0' }); }
+{ const seen = new URLSearchParams(location.search).get('seen'); receive({ type: 'app', version: '1.21.0', language: seen === 'ilk' ? new URLSearchParams(location.search).get('dil') : LANG, first: seen === 'ilk', seen: seen === 'ilk' ? null : seen || '1.19.0' }); }
 { const at = new URLSearchParams(location.search).get('saat'); if (at) { const [d, m] = at.split(','); const t = new Date(d); if (m) t.setMinutes(+m); const real = sky.update; sky.update = () => real(t); app.clock = () => t; sky.update(); } } // ?saat=2026-06-21T12:00+03:00 manzarayı o ana kurar
 const demoExtras = !location.search.includes('kapali');
 const G = 2 ** 30, wave = (t, p, a, b) => a + (b - a) * (.5 + .35 * Math.sin(t / p) + .15 * Math.sin(t / p * 3.7));
@@ -46,13 +46,14 @@ else {
     files: location.search.includes('bos') ? [] : ['Dava dilekçesi.pdf', 'Ek 1 sözleşme.pdf', 'Ek 2 çok uzun isimli bir banka dekontu taraması 14 Ocak 2026 tarihli.pdf'],
     targets: t(['docx', 'Word'], ['udf', 'UDF'], ['txt', 'Metin'], ['jpg', 'JPG'], ['png', 'PNG']), last: null, tools: { name: 'PDF işlemleri', kind: 'pdf', quick: [] },
     results: [{ id: '1', source: 'Vekaletname.docx', name: 'Vekaletname.udf', note: "Göndermeden önce UYAP Editör'de kontrol et." }, { id: '2', source: 'tarama.pdf', error: 'Bu PDF taranmış görünüyor, içinde seçilebilir yazı yok.' }] });
-  // ?qr=kapali | bos | dolu (varsayılan)
+  // ?qr=kapali | bos | bekleyen | iki | kime | dolu (varsayılan)
   const qr = new URLSearchParams(location.search).get('qr') || 'dolu', rnd = n => Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => {
     const eye = (a, b) => { const i = x - a, j = y - b; return i < 0 || j < 0 || i > 6 || j > 6 ? null : i % 6 === 0 || j % 6 === 0 || i > 1 && i < 5 && j > 1 && j < 5 ? 1 : 0; };
     return x < 4 || y < 4 || x > n - 5 || y > n - 5 ? 0 : eye(4, 4) ?? eye(n - 11, 4) ?? eye(4, n - 11) ?? ((x * 7 + y * 13 + x * y) % 3 === 0 ? 1 : 0); }).join(''));
-  receive({ type: 'send', on: qr !== 'kapali', waiting: false, notice: null, folder: 'C:\\Users\\Örnek\\Documents\\Kanko Desktop\\QR Transfer', phones: qr === 'dolu' ? 1 : 0, code: rnd(37), left: 21000, life: 30000, nets: qr === 'dolu' ? [{ id: 'a', name: 'Ethernet, 192.168.1.20' }, { id: 'b', name: 'Wi-Fi, 192.168.1.34' }] : [], net: 'a',
-    files: qr === 'dolu' ? [{ name: 'Dava dilekçesi.pdf', size: 412e3, sent: true }, { name: 'Duruşma tutanağı çok uzun isimli örnek dosya 14 Ocak 2026.pdf', size: 28e5 }] : [],
-    jobs: qr === 'dolu' ? [{ name: 'IMG_4821.mov', incoming: true, size: 84e6, done: 31e6 }] : [], results: qr === 'dolu' ? [{ id: '1', name: 'IMG_4820.jpg', size: 31e5, time: Date.now() - 6e4 }] : [] });
+  receive({ type: 'send', on: qr !== 'kapali', waiting: false, notice: null, folder: 'C:\\Users\\Örnek\\Documents\\Kanko Desktop\\QR Transfer', code: rnd(37), left: 21000, life: 30000, nets: qr === 'dolu' ? [{ id: 'a', name: 'Ethernet, 192.168.1.20' }, { id: 'b', name: 'Wi-Fi, 192.168.1.34' }] : [], net: 'a',
+    phones: ['dolu', 'iki', 'kime'].includes(qr) ? [{ id: 1, name: qr === 'dolu' ? 'iPhone' : 'Annem', online: true, files: [{ name: 'Dava dilekçesi.pdf', size: 412e3, sent: true }, { name: 'Duruşma tutanağı çok uzun isimli örnek dosya 14 Ocak 2026.pdf', size: 28e5 }] }, ...qr === 'dolu' ? [] : [{ id: 2, name: 'Babam', online: qr === 'kime', files: qr === 'iki' ? [{ name: 'Tatil.jpg', size: 31e5 }] : [] }]] : [],
+    pending: qr === 'kime' ? ['Vekaletname.pdf', 'Kimlik.jpg'] : qr === 'bekleyen' ? ['Vekaletname.pdf'] : [], asking: qr === 'kime',
+    jobs: ['dolu', 'iki'].includes(qr) ? [{ phone: 1, name: 'IMG_4821.mov', incoming: true, size: 84e6, done: 31e6 }] : [], results: ['dolu', 'iki'].includes(qr) ? [{ id: '1', from: qr === 'iki' ? 'Annem' : 'iPhone', name: 'IMG_4820.jpg', size: 31e5, time: Date.now() - 6e4 }] : [] });
   const at = (d, hr, m) => { const x = new Date(); x.setDate(x.getDate() + d); x.setHours(hr, m, 0, 0); return +x; };
   if (!location.search.includes('bos')) receive({ type: 'timers', waiting: location.search.includes('cal') ? [{ id: 'd1', text: 'Örnek dosyanın süresi yarın doluyor, dilekçeyi UYAP’tan gönder', timer: false, at: Date.now() - 6e4, late: false }] : [],
     timers: [{ id: 't1', name: 'Çay', length: 6e5, end: Date.now() + 272e3, left: null }, { id: 't2', name: '', length: 15e5, end: 0, left: 912e3 }],
