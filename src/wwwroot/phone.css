@@ -18,7 +18,7 @@ h2 { font-size: 19px; font-weight: 500; margin-bottom: 14px; }
 .pick:active { background: #ffffffd9; }
 .pick:focus-within { outline: 2px solid #fff; outline-offset: 3px; }
 .pick input { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-#stay, #sum, #lost { margin-top: 12px; } #rest, #bye, #copy { width: 100%; } #rest, #copy { margin-top: 14px; }
+#stay, #sum, #lost { margin-top: 12px; } #rest, #bye, #copy { width: 100%; } #rest, #copy, #chrome { margin-top: 14px; } #which:not(:empty) { margin-top: 10px; opacity: .8; }
 #bye { background: rgb(var(--glass) / .8); border: 1px solid #ffffff38; }
 #url { width: 100%; margin-top: 14px; padding: 11px 16px; border: 1px solid #ffffff38; border-radius: 16px; background: none; color: inherit; font: inherit; font-size: 16px; }
 ul { list-style: none; }

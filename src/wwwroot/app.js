@@ -414,7 +414,7 @@ const pages = {
         text(state, now.phones.length ? now.phones.length > 1 ? T`${now.phones.length} telefon bağlı` : T('Telefon bağlı') : T('Telefon bekleniyor'));
         for (const { id, live, jobs } of cards) {
           const mine = now.jobs.filter(j => j.phone === id), names = mine.map(j => j.name + j.incoming).join('|');
-          text(live, now.phones.find(p => p.id === id)?.online ? T('Bağlı') : T('Telefonun ekranı kapalı ya da sayfa arkada'));
+          const me = now.phones.find(p => p.id === id); text(live, me?.online ? T('Bağlı') : me?.picking ? T('Telefonda dosya seçiliyor') : T('Telefonun ekranı kapalı ya da sayfa arkada'));
           if (jobs.dataset.live !== names) { jobs.dataset.live = names; jobs.replaceChildren(...mine.map(j => h('div', { class: 'job' }, h('p', {}, `${j.incoming ? T('Telefondan geliyor') : T('Telefona gidiyor')}: ${j.name}`), h('small'), h('div', { class: 'progress' }, h('i'))))); }
           mine.forEach((j, i) => { const el = jobs.children[i]; text(el.querySelector('small'), `${bytes(j.done)} / ${bytes(j.size)}`); el.querySelector('i').style.width = Math.min(100, 100 * j.done / Math.max(1, j.size)) + '%'; });
         }

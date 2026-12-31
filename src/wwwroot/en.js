@@ -928,5 +928,9 @@ const EN = {
 "Telefona göndermek için dosyayı o telefonun kutusuna bırak, telefondaki sayfada “İndir”e bas. Dosyayı yalnızca o telefon görür.": "To send to a phone, drop the file on that phone's box, then tap “Download” on the page on the phone. Only that phone sees the file.",
 "Başka bir telefon bağlamak için aynı ekrandaki kodu ona da okut. Karışmasın diye adının üstüne yazıp değiştirebilirsin.": "To connect another phone, scan the code on the same screen with it. To tell them apart, click a phone's name and type a new one.",
 "Bir telefonu ayırmak için kutusundaki ya da telefondaki “Bağlantıyı bitir”e, hepsi için bilgisayardaki “Hepsini bitir”e bas. 10 dakika kullanılmazsa kendiliğinden kapanır.": "To remove one phone, use “Disconnect” in its box or on the phone. To remove them all, click “Disconnect all” on the computer. It closes by itself after 10 minutes without use.",
-"“Telefon bu dosyayı veremedi” yazarsa fotoğraf bulutta duruyordur. Önce telefona indir, sonra yeniden seç.": "If it says “The phone couldn't open this file”, the photo is in the cloud. Download it to the phone first, then choose it again."
+"“Telefon bu dosyayı veremedi” yazarsa fotoğraf bulutta duruyordur. Önce telefona indir, sonra yeniden seç.": "If it says “The phone couldn't open this file”, the photo is in the cloud. Download it to the phone first, then choose it again.",
+"Telefonda dosya seçiliyor": "Choosing files on the phone",
+"Fotoğraf gelmedi mi?": "Photo didn't arrive?",
+"Bu tarayıcı seçtiğin dosyayı vermemiş olabilir. Tek dokunuşla Chrome’da aç, bağlantı aynı kalır.": "This browser may not have handed over the file you chose. Open in Chrome with one tap; the connection stays the same.",
+"Chrome’da aç": "Open in Chrome"
 };

@@ -127,22 +127,64 @@ async function next() {
 }
 $('rest').addEventListener('click', resume);
 setInterval(() => { if (request && Date.now() - moved > 30000) request.abort(); }, 5000); // telefon uyuyunca bağlantı sessizce ölebilir
-$('pick').addEventListener('change', e => { enqueue([...e.target.files]); e.target.value = ''; });
+$('pick').addEventListener('change', () => take());
+$('pick').addEventListener('input', () => take());
 $('bye').addEventListener('click', bye);
 $('copy').addEventListener('click', copy);
-// Uygulama içi tarayıcı: Android "wv" yazar, iPhone'da "Safari" yazısı bulunmaz.
-if (/; wv\)/.test(AGENT) || /iPhone|iPad/.test(AGENT) && !/Safari\//.test(AGENT)) inside();
-// Android'de dosya seçici açılınca sayfa arkada kalır. Düğmeye basıldığı hâlde öyle olmadıysa seçici hiç açılmamıştır.
-if (/Android/.test(AGENT)) $('pick').addEventListener('click', () => {
-  let opened = false; const seen = () => { opened = true; };
-  window.addEventListener('blur', seen); document.addEventListener('visibilitychange', seen); $('pick').addEventListener('change', seen);
-  setTimeout(() => {
-    window.removeEventListener('blur', seen); document.removeEventListener('visibilitychange', seen); $('pick').removeEventListener('change', seen);
-    if (!opened && document.hasFocus()) inside();
-  }, 2500);
-});
+// Android'de bazı tarayıcılar (Xiaomi'nin kendi tarayıcısı, uygulama içi pencereler) seçilen dosyayı sayfaya hiç vermiyor.
+// Böyle bir tarayıcıda sayfa kendiliğinden telefonda hazır gelen Chrome'a geçer; adres aynı olduğundan bağlantı da aynı kalır.
+const ANDROID = /Android/.test(AGENT), VIEW = /; wv\)/.test(AGENT), WEAK = ANDROID && (VIEW || /MiuiBrowser|XiaoMi\/|Version\/\d/.test(AGENT));
+const memo = (k, v) => { try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { /* gizli pencerede saklama kapalı olabilir */ } return null; };
+const here = location.origin + location.pathname;
+const chrome_ = `intent://${location.host}${location.pathname}#Intent;scheme=http;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(here + '?kal')};end`;
+const STAY = /[?]kal/.test(location.search);
+let away = false, tapped = false, jumped = !WEAK || STAY || Date.now() - Number(memo('gecti')) < 10000;
+/** Chrome'a geçmeyi bir kez dener. Olmazsa sayfa burada çalışmayı sürdürür. */
+function jump() {
+  jumped = true; memo('gecti', String(Date.now()));
+  if (!VIEW) { location.href = chrome_; return; }
+  // Uygulama içi pencere bu adresi tanımazsa hata sayfası açar; görünmez çerçevede denenince sayfa yerinde kalır.
+  const f = document.createElement('iframe'); f.hidden = true; f.src = chrome_; document.body.appendChild(f);
+  setTimeout(() => f.remove(), 3000);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) away = true; });
+if (ANDROID) {
+  text($('ask'), T('Fotoğraf gelmedi mi?')); text($('how'), T('Bu tarayıcı seçtiğin dosyayı vermemiş olabilir. Tek dokunuşla Chrome’da aç, bağlantı aynı kalır.'));
+  $('chrome').href = chrome_; $('chrome').hidden = false; $('url').hidden = $('copy').hidden = !VIEW;
+  $('chrome').addEventListener('click', e => { if (VIEW) { e.preventDefault(); jump(); } });
+  text($('which'), (AGENT.match(/(MiuiBrowser|SamsungBrowser|Firefox|OPR|EdgA|YaBrowser|HuaweiBrowser)\/[\d.]+/) || AGENT.match(/Chrome\/[\d.]+/) || [''])[0] + (/; wv\)/.test(AGENT) ? ' (wv)' : ''));
+} else if (/iPhone|iPad/.test(AGENT) && !/Safari\//.test(AGENT)) inside();
+/** Seçici kapandı ama "seçildi" haberi gelmedi: dosya alanda duruyorsa alınır, yoksa daha uyumlu bir seçiciye geçilir. */
+function returned() {
+  const p = $('pick');
+  if (memo('seciyor') === null) return;
+  if (p.files && p.files.length) return take();
+  memo('seciyor', null); inside();
+  if (p.multiple) p.multiple = false; else p.accept = 'image/*,video/*';
+}
+function take() { const p = $('pick'), files = Array.from(p.files || []); memo('seciyor', null); $('inside').hidden = true; if (files.length) enqueue(files); p.value = ''; }
+if (ANDROID) {
+  $('pick').addEventListener('click', e => {
+    if (WEAK && !away && !tapped && !STAY) { // kendiliğinden geçemediyse dokunuşla geçer
+      e.preventDefault(); tapped = true; jump();
+      setTimeout(() => { if (!document.hidden) inside(); }, 1500);
+      return;
+    }
+    let left = false; const seen = () => { left = true; };
+    memo('seciyor', '1'); window.addEventListener('blur', seen); document.addEventListener('visibilitychange', seen);
+    setTimeout(() => {
+      window.removeEventListener('blur', seen); document.removeEventListener('visibilitychange', seen);
+      if (!left && document.hasFocus() && memo('seciyor') !== null) { memo('seciyor', null); inside(); } // seçici hiç açılmadı
+    }, 2500);
+  });
+  $('pick').addEventListener('cancel', () => memo('seciyor', null));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(returned, 3000); });
+  if (memo('seciyor') !== null) { memo('seciyor', null); inside(); } // telefon seçici açıkken sayfayı kapatıp yeniden açtı, seçim kayboldu
+}
+$('pick').addEventListener('click', () => { if (!over_) fetch('pick', { method: 'POST' }).catch(() => {}); });
 const paint = () => { try { sky.update(); } catch (e) { /* manzara çizilemese de aktarım çalışmalı */ } };
 paint(); refresh();
+if (!jumped) window.addEventListener('load', () => setTimeout(() => { if (!document.hidden && !jumped) jump(); }, 100));
 window.kanko = true;
 setInterval(() => { if (!document.hidden) refresh(); }, 2500);
 setInterval(() => { if (!document.hidden) paint(); }, 60000);

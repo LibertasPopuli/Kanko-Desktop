@@ -39,7 +39,7 @@ record LocalNet(string Name, IPAddress Address, IPAddress Mask)
 record Shared(string Id, string Path, bool Sent);
 
 /// <summary>Bağlı bir telefonun dışarıya verilen hâli. Kind: ios, ipad, android ya da boş. Device: aynı telefonu sonraki bağlantıda tanıtan rastgele sayı.</summary>
-record PhoneInfo(int Id, string Kind, string Device, bool Online, IReadOnlyList<Shared> Files);
+record PhoneInfo(int Id, string Kind, string Device, bool Online, bool Picking, IReadOnlyList<Shared> Files);
 
 /// <summary>Süren bir aktarım. Incoming: telefondan bilgisayara.</summary>
 sealed class Job(int phone, string name, bool incoming, long size)
@@ -88,6 +88,8 @@ sealed class TransferServer : IDisposable
         public long Seen = Now;
         /// <summary>Sayfa gerçekten açıldı. Kamera uygulamasının bağlantıya önceden bakması telefon sayılmaz.</summary>
         public bool Live;
+        /// <summary>Dosya seçici açıldı; sayfa o sırada arkada kalır ve ses vermez.</summary>
+        public long Picked;
         public List<Shared> Files = [];
         public readonly HashSet<NetworkStream> Open = [];
         public bool Shown => Live && (Files.Count > 0 || Now - Seen < GoneMs);
@@ -121,7 +123,7 @@ sealed class TransferServer : IDisposable
     /// <summary>Kodun değişmesine kalan süre, milisaniye.</summary>
     public int Left { get { lock (_gate) return (int)Math.Clamp(CodeMs - (Now - _codeAt), 0, CodeMs); } }
     /// <summary>Bağlantısı kapatılmamış telefonlar, bağlanma sırasıyla.</summary>
-    public List<PhoneInfo> Phones { get { lock (_gate) return [.. _phones.Values.Where(p => p.Shown).OrderBy(p => p.Id).Select(p => new PhoneInfo(p.Id, p.Kind, p.Device, Now - p.Seen < SeenMs, [.. p.Files]))]; } }
+    public List<PhoneInfo> Phones { get { lock (_gate) return [.. _phones.Values.Where(p => p.Shown).OrderBy(p => p.Id).Select(p => new PhoneInfo(p.Id, p.Kind, p.Device, Now - p.Seen < SeenMs, p.Picked > 0, [.. p.Files]))]; } }
     public List<Job> Jobs { get { lock (_gate) return [.. _jobs]; } }
 
     void With(int phone, Action<Phone> act)
@@ -272,6 +274,7 @@ sealed class TransferServer : IDisposable
                 joined = !from.Live && (path is "list" or "up");
                 if (joined) from.Live = true;
                 from.Seen = _active = Now;
+                if (path == "pick") from.Picked = Now; else if ((path is "list" or "up") && Now - from.Picked > 3000) from.Picked = 0;
                 from.Open.Add(stream);
             }
         if (from is null) { await Send(stream, 403, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(Expired)); return; }
@@ -292,6 +295,7 @@ sealed class TransferServer : IDisposable
         else if (read && path.StartsWith("a/") && Assets.Contains(path[2..])) await SendAsset(stream, path[2..]);
         else if (read && path.StartsWith("f/")) await Download(stream, q, path[2..], from);
         else if (q.Method == "POST" && path == "up") await Upload(stream, q, key, from);
+        else if (q.Method == "POST" && path == "pick") await Send(stream, 200, "text/plain", []);
         else if (q.Method == "POST" && path == "bye") { Close(key, stream); await Send(stream, 200, "text/plain", []); }
         else if (read && path == "have") { bool have; lock (_gate) have = _have.Contains(key + "/" + q.Value("id")); await Send(stream, 200, "application/json", have ? "true"u8.ToArray() : "false"u8.ToArray()); }
         else await Send(stream, 404, "text/plain", "Not found"u8.ToArray());

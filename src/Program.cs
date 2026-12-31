@@ -123,6 +123,8 @@ static class Program
             await http.GetStringAsync(new Uri(root, "list"));
             Check(server.Phones is [{ Kind: "ios", Online: true }] && joined == 1, "sayfası açılan telefon görünmeli");
             var first = server.Phones[0].Id;
+            await http.PostAsync(new Uri(root, "pick"), null);
+            Check(server.Phones[0].Picking, "dosya seçildiği görünmeli");
             server.Give(first, [source, source.ToUpperInvariant()]);
             Check(server.Phones[0].Files.Count == 1, "aynı dosya bir kez eklenmeli");
             using var list = System.Text.Json.JsonDocument.Parse(await http.GetStringAsync(new Uri(root, "list")));

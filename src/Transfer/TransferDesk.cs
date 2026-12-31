@@ -6,7 +6,7 @@ namespace Kanko.Transfer;
 record Arrival(string Id, string Path, long Size, long Time, string From);
 
 /// <summary>Bağlı telefonun adıyla birlikte gösterilen hâli.</summary>
-record PhoneView(int Id, string Name, bool Online, IReadOnlyList<Shared> Files);
+record PhoneView(int Id, string Name, bool Online, bool Picking, IReadOnlyList<Shared> Files);
 
 /// <summary>QR Transfer masası: sayfa, ada ve mini pencere aynı kodu, telefonları ve gelenleri gösterir. Her dosya tek bir telefona ayrılır. Yalnızca arayüz iş parçacığında kullanılır.</summary>
 sealed class TransferDesk : IDisposable
@@ -41,7 +41,7 @@ sealed class TransferDesk : IDisposable
     /// <summary>Yönetici izni bekleniyor.</summary>
     public bool Waiting { get; private set; }
     public bool On => _server is not null;
-    public List<PhoneView> Phones => [.. (_server?.Phones ?? []).Select(p => new PhoneView(p.Id, NameOf(p), p.Online, p.Files))];
+    public List<PhoneView> Phones => [.. (_server?.Phones ?? []).Select(p => new PhoneView(p.Id, NameOf(p), p.Online, p.Picking, p.Files))];
     string NameOf(PhoneInfo p)
     {
         if (_settings.TransferNames.TryGetValue(p.Device, out var own)) return own;
@@ -201,7 +201,7 @@ sealed class TransferDesk : IDisposable
     public object State => new
     {
         type = "send", allowed = _allowed ??= Firewall.Allowed(), On, Waiting, Notice, Folder, code = Matrix.Select(r => string.Concat(r.Select(b => b ? '1' : '0'))), left = _server?.Left ?? 0, life = TransferServer.CodeMs,
-        phones = Phones.Select(p => new { p.Id, p.Name, p.Online, files = p.Files.Select(f => new { name = Path.GetFileName(f.Path), size = Log.Try("Dosya", 0L, () => new FileInfo(f.Path) is { Exists: true } i ? i.Length : 0), f.Sent }) }),
+        phones = Phones.Select(p => new { p.Id, p.Name, p.Online, p.Picking, files = p.Files.Select(f => new { name = Path.GetFileName(f.Path), size = Log.Try("Dosya", 0L, () => new FileInfo(f.Path) is { Exists: true } i ? i.Length : 0), f.Sent }) }),
         pending = Pending.Select(Path.GetFileName), Asking,
         jobs = Jobs.Select(j => new { j.Phone, j.Name, j.Incoming, j.Size, j.Done }),
         results = _results.Select(r => new { r.Id, name = Path.GetFileName(r.Path), r.Size, r.Time, r.From }),
