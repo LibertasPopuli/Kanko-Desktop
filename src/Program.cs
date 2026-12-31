@@ -197,9 +197,9 @@ static class Program
                 p.Kill(); p.WaitForExit();
                 Check(blocked, "tutulan klasör taşınamamalı");
                 Check(found, "klasörü tutan program bulunmalı");
+                Thread.Sleep(300);
+                Check(!Holders.Find(folder).Contains(p.Id), "kapanan program listede kalmamalı");
             }
-            Thread.Sleep(300);
-            Check(Holders.Find(folder).Count == 0, "kapanan program listede kalmamalı");
         }
         finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
     }

@@ -21,7 +21,7 @@ static class Holders
             try
             {
                 using var p = Process.GetProcessById(id);
-                if (id == Environment.ProcessId || p.SessionId == 0 || p.ProcessName is "KankoPCHardware" or "msedgewebview2" or "Update") continue;
+                if (p.SessionId == 0 || p.ProcessName is "KankoPCHardware" or "msedgewebview2" or "Update") continue;
                 var title = p.MainWindowTitle.Trim();
                 names.Add(p.ProcessName == "explorer" ? L.T("Dosya Gezgini") : title.Length is > 0 and <= 60 ? title : p.ProcessName);
             }
@@ -36,6 +36,7 @@ static class Holders
         Ask(folder, ids);
         foreach (var path in Directory.EnumerateFileSystemEntries(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })) Ask(path, ids);
         ids.Remove(0);
+        ids.Remove(Environment.ProcessId); // soruyu sorarken klasörü bu süreç de açar
         return ids;
     }
 
