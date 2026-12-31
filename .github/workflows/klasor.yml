@@ -1,0 +1,22 @@
+name: klasor-deneme
+on: { push: { branches: [claude/klasor-deneme] } }
+permissions: { contents: read }
+jobs:
+  dene:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - shell: pwsh
+        run: |
+          $b = 'https://github.com/LibertasPopuli/Kanko-Desktop/releases/download'
+          curl.exe -sSL "$b/v1.21.0/KankoPCHardware-win-Setup.exe" -o s.exe; curl.exe -sSL "$b/v1.21.1/KankoPCHardware-1.21.1-full.nupkg" -o KankoPCHardware-1.21.1-full.nupkg
+          Start-Process .\s.exe '--silent' -Wait; Start-Sleep 8
+          $root = "$env:LOCALAPPDATA\KankoPCHardware"; $cur = "$root\current"; $pkg = (Resolve-Path KankoPCHardware-1.21.1-full.nupkg).Path
+          function Surum { ([xml](Get-Content "$cur\sq.version" -Raw)).package.metadata.version }
+          function Kapat { Get-Process KankoPCHardware -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2 }
+          function Uygula($ad) { $p = Start-Process "$root\Update.exe" "apply --norestart --package `"$pkg`"" -PassThru -Wait; "DENEME $ad kod=$($p.ExitCode) surum=$(Surum)" }
+          Kapat; "DENEME kurulu surum=$(Surum)"
+          # Kanko'dan acilmis program gibi: calisma klasoru current olan baska bir surec
+          $h = Start-Process "$env:WINDIR\System32\ping.exe" '-n 600 127.0.0.1' -WorkingDirectory $cur -PassThru
+          Start-Sleep 1; Uygula 'tutarken'; Stop-Process $h -Force; Start-Sleep 1; Uygula 'birakinca'
+          Get-ChildItem $root,"$env:LOCALAPPDATA\velopack",$env:TEMP -Filter '*elopack*.log' -ErrorAction SilentlyContinue | ForEach-Object { "LOG $($_.FullName)"; Get-Content $_ | Select-String 'WARN|ERROR|Killing|Backing|applied' | Select-Object -Last 40 }
