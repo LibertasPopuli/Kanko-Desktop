@@ -9,7 +9,7 @@ let busy = false, free = Infinity, shown = '', misses = 0, over_ = false;
 const AGENT = navigator.userAgent, KEEP = 300 * 2 ** 20;
 
 function ended(on) {
-  $('ended').hidden = !on; $('up').hidden = $('down').hidden = $('bye').hidden = on;
+  $('ended').hidden = !on; $('up').hidden = $('down').hidden = $('bye').hidden = $('pc').hidden = on;
   text($('why'), over_ ? T('Bağlantıyı bitirdin') : T('Bağlantı kapandı')); if (on) $('inside').hidden = true;
 }
 async function refresh() {
