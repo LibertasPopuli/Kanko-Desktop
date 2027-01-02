@@ -27,7 +27,11 @@ sealed class SensorClient(string? memory, int limit = 30, string? hang = null) :
     string _step = "", _background = "";
     int _idle, _pause, _fails;
     long _lines, _seen;
+    int _samples;
     bool _ended;
+
+    /// <summary>Sınama başarısız olursa nerede kaldığı görülsün.</summary>
+    public string Describe() { lock (_lock) return $"adım={_step} arka={_background} satır={_lines} ölçüm={_samples} atlanan={string.Join(',', _skip)} takılan={string.Join(',', _stuck)}"; }
 
     public IReadOnlyCollection<string> Skipped { get { lock (_lock) return [.. _skip]; } }
     /// <summary>Bir parça atlanmaya başlandı.</summary>
@@ -48,7 +52,8 @@ sealed class SensorClient(string? memory, int limit = 30, string? hang = null) :
         if (_process is { } p && !_ended)
         {
             if (Log.Try("Okuma süreci", true, () => p.HasExited)) Restart(null);
-            else if (_idle >= limit) Restart(_step.Length > 0 ? _step : _background);
+            // Windows sayaçları bilgisayar yeni açıldığında takılmadan da uzun sürebilir.
+            else if (_idle >= (_step == "pdh" ? limit * 4 : limit)) Restart(_step.Length > 0 ? _step : _background);
         }
         return null;
     }
@@ -69,7 +74,7 @@ sealed class SensorClient(string? memory, int limit = 30, string? hang = null) :
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8,
             };
             var p = Process.Start(info)!;
-            lock (_lock) (_process, _step, _background, _idle) = (p, "", "", 0);
+            lock (_lock) (_process, _step, _background, _idle, _samples) = (p, "", "", 0, 0);
             if (_ended) { Close(); return; } // bu arada uygulama kapandı
             new Thread(() => Listen(p)) { IsBackground = true, Name = "Okuma" }.Start();
         }
@@ -88,11 +93,29 @@ sealed class SensorClient(string? memory, int limit = 30, string? hang = null) :
                     if (line.StartsWith('#')) _step = line[1..];
                     else if (line.StartsWith('+')) _background = line[1..];
                     else if (line.StartsWith('!')) Log.Add(line[1..]);
-                    else if (line.StartsWith('{') && JsonSerializer.Deserialize<Sample>(line, Program.Json) is { } s) { _last = s; _new.Set(); }
+                    else if (line.StartsWith('{') && JsonSerializer.Deserialize<Sample>(line, Program.Json) is { } s)
+                    {
+                        _last = s;
+                        _new.Set();
+                        if (++_samples == 2) Worked();
+                    }
                 }
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { } // süreç kapatıldı
         catch (Exception e) { Log.Error("Okuma", e); }
+    }
+
+    /// <summary>İkinci ölçüm geldiyse okunan parçalar çalışıyordur; önceki yavaşlıkları artık sayılmaz. Kilit altında çağrılır.</summary>
+    void Worked()
+    {
+        var fine = _stuck.Keys.Where(k => !_skip.Contains(k) && k != _background).ToList();
+        foreach (var k in fine) _stuck.Remove(k);
+        if (fine.Count > 0) Save();
+    }
+
+    void Save()
+    {
+        if (memory is not null) Log.Try("Okuma belleği", 0, () => { Settings.SaveJson(memory, new Memory(_key!, _stuck)); return 0; });
     }
 
     void Restart(string? part)
@@ -106,8 +129,8 @@ sealed class SensorClient(string? memory, int limit = 30, string? hang = null) :
                 _skip.Add(part);
                 // Kapatılamayan süreç kesin olarak sürücüde takılmıştır. Kapatılabilen belki yalnızca yavaştır, ona bir hak daha verilir.
                 _stuck[part] = closed ? _stuck.GetValueOrDefault(part) + 1 : 2;
+                Save();
             }
-            if (memory is not null) Log.Try("Okuma belleği", 0, () => { Settings.SaveJson(memory, new Memory(_key!, _stuck)); return 0; });
             Changed?.Invoke();
         }
         else Pause();

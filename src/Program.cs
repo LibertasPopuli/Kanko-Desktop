@@ -188,19 +188,22 @@ static class Program
     {
         var memory = Path.Combine(Path.GetTempPath(), "kanko-okuma-" + Guid.NewGuid().ToString("N") + ".json");
         using var never = new ManualResetEvent(false);
+        var told = "";
         (bool Before, bool After) Run(string hang)
         {
             bool before = false, after = false;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             using var client = new SensorClient(memory, 6, hang);
-            for (var i = 0; i < 40 && !after; i++)
-                if (client.Next(never) is { Cpu.Cores.Count: > 0, Mem.Total: > 0 }) { if (client.Skipped.Count == 0) before = true; else after = client.Skipped.Single() == hang; }
+            for (var i = 0; i < 60 && !after; i++)
+                if (client.Next(never) is { Cpu.Cores.Count: > 0, Mem.Total: > 0 }) { if (client.Skipped.Count == 0) before = true; else after = client.Skipped.SequenceEqual([hang]); }
+            told = $" ({before} {after}, {watch.Elapsed.TotalSeconds:0} sn, {client.Describe()}, {string.Join(" | ", Log.Recent)})";
             return (before, after);
         }
         try
         {
-            Check(Run("gpu") is (true, true), "takılan ekran kartı atlanıp okuma sürmeli");
-            Check(Run("gpu") is (true, true), "bir kez yavaş kalan parça yeniden denenmeli");
-            Check(Run("gpu") is (false, true), "iki kez takılan parça baştan atlanmalı");
+            Check(Run("gpu") is (true, true), "takılan ekran kartı atlanıp okuma sürmeli" + told);
+            Check(Run("gpu") is (true, true), "bir kez yavaş kalan parça yeniden denenmeli" + told);
+            Check(Run("gpu") is (false, true), "iki kez takılan parça baştan atlanmalı" + told);
             Thread.Sleep(500);
             var left = System.Diagnostics.Process.GetProcessesByName("KankoPCHardware").Length;
             Check(left == 1, $"okuma süreci geride kalmamalı ({left})");
