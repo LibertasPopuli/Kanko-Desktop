@@ -56,7 +56,8 @@ sealed class MainForm : Form
     {
         _smoke = smoke;
         (_showSignal, _shownSignal) = (showSignal, shownSignal);
-        _sensors = new(smoke is null ? Path.Combine(Settings.DataFolder, "okuma.json") : null);
+        // Otomatik sınamada ekran kartı okuması bilerek takılır; pencere ve öteki her şey yine çalışmalı.
+        _sensors = smoke is null ? new(Path.Combine(Settings.DataFolder, "okuma.json")) : new(null, 4, "gpu");
         _sensors.Changed += () => Post("reader", new { type = "reader", skipped = _sensors.Skipped });
         _mayShow = !hidden;
         _extra = new(s => Post(s.Type, s), Settings.DataFolder);
@@ -846,7 +847,7 @@ sealed class MainForm : Form
     {
         async Task<string> Js(string script) => (await _web.CoreWebView2.ExecuteScriptAsync(script)).Trim('"');
         static bool Counting() => Microsoft.Diagnostics.Tracing.Session.TraceEventSession.GetActiveSessionNames().Contains("KankoFps");
-        static bool Helper() => System.Diagnostics.Process.GetProcessesByName("KankoPCHardware").Length > 1;
+        static bool Helper() => System.Diagnostics.Process.GetProcessesByName("KankoPCHardware").Length > 2; // pencere ve donanım okuma süreci hep açık
         var before = Counting() && _extra.Fps is not null && _extra.Current is not null && Helper();
         static List<IslandPage> Without(List<IslandPage> list) => [.. list.Select(p => p with { Items = [.. p.Items.Where(i => i != "fps")] })];
         (_settings.IslandSmall, _settings.Pages, _settings.MiniPages) = ([.. _settings.IslandSmall.Where(i => i != "fps")], Without(_settings.Pages), Without(_settings.MiniPages));

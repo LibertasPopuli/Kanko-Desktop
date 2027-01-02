@@ -52,7 +52,7 @@ jobs:
           Get-Content test/*.error.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0 -or -not (Test-Path test/window.png)) { throw 'Pencere açılamadı' }
           $acilis = Get-Content test/window.png.acilis.txt -Raw -Encoding utf8; $acilis
-          if ($acilis -notmatch 'arayüz tamam' -or $acilis -notmatch 'donanım listesi tamam' -or $acilis -match 'takıldı|YANIT VERM') { throw 'Açılış kaydı eksik ya da takılma var' }
+          if ($acilis -notmatch 'arayüz tamam' -or $acilis -notmatch 'donanım listesi tamam' -or $acilis -notmatch 'donanım okuma takıldı: gpu' -or $acilis -match 'YANIT VERM') { throw 'Açılış kaydı eksik ya da pencere takıldı' }
           $text = Get-Content test/window.png.txt -Raw -Encoding utf8
           $text
           if ($text -notmatch 'süredir açık' -or $text -notmatch 'GB kullanılıyor') { throw 'Arayüz sensör verisi göstermiyor' }
