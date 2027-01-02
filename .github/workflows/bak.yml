@@ -10,8 +10,8 @@ jobs:
       - shell: pwsh
         run: |
           function Calis($ad) { Remove-Item "$env:TEMP\kanko-sonuc.txt" -ErrorAction SilentlyContinue
-            # elle yapistirma gibi: metin standart girdiden satir satir verilir
-            Get-Content bak.ps1 -Raw | powershell.exe -NoProfile -NoLogo -Command - 2>&1 | Out-Null
+            $x = Start-Process powershell.exe '-NoProfile -ExecutionPolicy Bypass -File bak.ps1' -PassThru
+            if (-not $x.WaitForExit(60000)) { "=== $ad SURE DOLDU"; $x.Kill() }
             "=== $ad"; Get-Content "$env:TEMP\kanko-sonuc.txt" | % { "SONUC $_" }; Get-Process notepad,KankoPCHardware -ErrorAction SilentlyContinue | Stop-Process -Force }
           Calis 'kurulu degil'
           curl.exe -sSL "https://github.com/LibertasPopuli/Kanko-Desktop/releases/download/v1.21.2/KankoPCHardware-win-Setup.exe" -o s.exe
