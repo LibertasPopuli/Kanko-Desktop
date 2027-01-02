@@ -1,0 +1,21 @@
+name: bak-deneme
+on: { push: { branches: [claude/klasor-deneme] } }
+permissions: { contents: read }
+jobs:
+  dene:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          function Calis($ad) { Remove-Item "$env:TEMP\kanko-sonuc.txt" -ErrorAction SilentlyContinue
+            # elle yapistirma gibi: metin standart girdiden satir satir verilir
+            Get-Content bak.ps1 -Raw | powershell.exe -NoProfile -NoLogo -Command - 2>&1 | Out-Null
+            "=== $ad"; Get-Content "$env:TEMP\kanko-sonuc.txt" | % { "SONUC $_" }; Get-Process notepad,KankoPCHardware -ErrorAction SilentlyContinue | Stop-Process -Force }
+          Calis 'kurulu degil'
+          curl.exe -sSL "https://github.com/LibertasPopuli/Kanko-Desktop/releases/download/v1.21.2/KankoPCHardware-win-Setup.exe" -o s.exe
+          Start-Process .\s.exe '--silent' -Wait; Start-Sleep 5; Get-Process KankoPCHardware -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+          Calis 'kurulu'
+          Set-Content "$env:LOCALAPPDATA\KankoPCHardware\current\KankoPCHardware.dll" 'bozuk'
+          Calis 'bozuk'
