@@ -31,7 +31,6 @@ jobs:
           $p = Start-Process publish/KankoPCHardware.exe -ArgumentList '--selftest',"$pwd\test\selftest.json" -WorkingDirectory publish -PassThru
           if (-not $p.WaitForExit(240000)) { $p.Kill(); throw 'Zaman aşımı' }
           Get-Content test/* -ErrorAction SilentlyContinue
-          Get-Content "$env:TEMP\kanko-okuma.txt" -Encoding utf8 -ErrorAction SilentlyContinue | ForEach-Object { "OKUMA: $_" }
           if ($p.ExitCode -ne 0) { throw "Öz sınama başarısız: $($p.ExitCode)" }
       - name: Pencereyi aç ve ekran görüntüsü al
         run: |

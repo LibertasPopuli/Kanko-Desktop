@@ -21,19 +21,17 @@ sealed class SensorHub : IDisposable
     PdhQuery? _pdh;
     nint _load, _perf, _freq, _read, _write, _idle;
     GpuReader? _gpu;
-    readonly ArcticFans? _fans;
+    readonly ArcticFans _fans = new();
     readonly Dictionary<string, (long Rx, long Tx, long At)> _net = [];
 
     readonly Action<string> _step;
-    readonly HashSet<string> _skip;
+    readonly string[] _skip;
 
     /// <param name="step">Her parçadan önce adıyla, sonra boş yazıyla çağrılır; takılma hangi parçadaysa oradan anlaşılır.</param>
-    /// <param name="fans">Fan kontrolcüsü aranırken true, bulununca ya da vazgeçilince false.</param>
-    /// <param name="skip">Okunmayacak parçalar (SensorClient.Parts).</param>
-    public SensorHub(Action<string>? step = null, Action<bool>? fans = null, HashSet<string>? skip = null)
+    /// <param name="skip">Okunmayacak parçalar (GpuCheck).</param>
+    public SensorHub(Action<string>? step = null, string[]? skip = null)
     {
         (_step, _skip) = (step ?? (_ => { }), skip ?? []);
-        if (!_skip.Contains("fan")) _fans = new(fans ?? (_ => { }));
         At("pdh", 0, () => { OpenCounters(); return 0; });
     }
 
@@ -45,6 +43,7 @@ sealed class SensorHub : IDisposable
         finally { _step(""); }
     }
 
+    /// <summary>Ekran kartı ayrıca açılır ki öteki değerler onu beklemesin.</summary>
     public void OpenGpu() => _gpu ??= At("gpu", null, () => new GpuReader());
 
     void OpenCounters()
@@ -73,7 +72,7 @@ sealed class SensorHub : IDisposable
             Log.Try("Disk", [], ReadDisks),
             At("birimler", [], () => Log.Try("Birimler", [], ReadVolumes)),
             At("ağ", [], () => Log.Try("Ağ", [], ReadNetwork)),
-            _fans?.Current, null, Log.Try("Bilgisayar pili", null, PcBattery.Read));
+            _fans.Current, null, Log.Try("Bilgisayar pili", null, PcBattery.Read));
     }
 
     CpuSample ReadCpu()
@@ -141,7 +140,7 @@ sealed class SensorHub : IDisposable
 
     public void Dispose()
     {
-        _fans?.Dispose();
+        _fans.Dispose();
         _gpu?.Dispose();
         _pdh?.Dispose();
     }

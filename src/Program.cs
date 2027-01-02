@@ -21,7 +21,7 @@ static class Program
 
         // Yönetici izniyle açılan yardımcı süreç; arayüz ve güncelleme sistemiyle işi yoktur.
         if (args is ["--sensors", var pipe, var features]) return ExtraSensorsHelper.Run(pipe, features);
-        if (args is ["--read", var skip, var hang]) return SensorReader.Run(skip, hang);
+        if (args is ["--gpu-check", var hang]) return GpuCheck.Child(hang == "hang");
         if (args is ["--firewall"]) return Transfer.Firewall.Run();
         if (args is ["--fps-test", var fpsFile]) return FpsTest(fpsFile);
 
@@ -183,34 +183,36 @@ static class Program
         finally { Log.Try("Sınama klasörü", 0, () => { Directory.Delete(folder, true); return 0; }); }
     }
 
-    /// <summary>Ekran kartı sürücüsü yanıt vermese de ölçümler gelmeli, takılan parça bulunup bir daha denenmemeli.</summary>
-    static void TestReader()
+    /// <summary>Takılan ekran kartı denemesi süresinde bırakılmalı, ikinciden sonra bir daha denenmemeli, geride süreç kalmamalı.</summary>
+    static void TestGpuCheck()
     {
-        var memory = Path.Combine(Path.GetTempPath(), "kanko-okuma-" + Guid.NewGuid().ToString("N") + ".json");
-        using var never = new ManualResetEvent(false);
-        var told = "";
-        (bool Before, bool After) Run(string hang)
+        var file = Path.Combine(Path.GetTempPath(), "kanko-okuma-" + Guid.NewGuid().ToString("N") + ".json");
+        (bool Fine, int Runs, bool Skipped) Go(bool hang)
         {
-            bool before = false, after = false;
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            using var client = new SensorClient(memory, 6, hang);
-            for (var i = 0; i < 60 && !after; i++)
-                if (client.Next(never) is { Cpu.Cores.Count: > 0, Mem.Total: > 0 }) { if (client.Skipped.Count == 0) before = true; else after = client.Skipped.SequenceEqual([hang]); }
-            told = $" ({before} {after}, {watch.Elapsed.TotalSeconds:0} sn, {client.Describe()}, {string.Join(" | ", Log.Recent)})";
-            return (before, after);
+            var c = new GpuCheck(file, hang ? 3 : 60, hang);
+            var fine = c.Run();
+            return (fine, c.Runs, c.Skipped.Contains("gpu"));
         }
         try
         {
-            var ok = Run("gpu");
-            File.AppendAllText(Path.Combine(Path.GetTempPath(), "kanko-okuma.txt"), told + "\n");
-            Check(ok is (true, true), "takılan ekran kartı atlanıp okuma sürmeli" + told);
-            Check(Run("gpu") is (true, true), "bir kez yavaş kalan parça yeniden denenmeli" + told);
-            Check(Run("gpu") is (false, true), "iki kez takılan parça baştan atlanmalı" + told);
-            Thread.Sleep(500);
+            Check(Go(true) is (false, 1, true), "takılan ekran kartı bırakılmalı");
+            Check(Go(true) is (false, 1, true), "bir kez takılan ekran kartı yeniden denenmeli");
+            Check(Go(false) is (false, 0, true), "iki kez takılan ekran kartı bir daha denenmemeli");
+            File.Delete(file);
+            Check(Go(true) is (false, 1, true) && Go(false) is (true, 1, false), "sonradan çalışan ekran kartı okunmalı");
+            Check(Go(false) is (true, 0, false), "çalışan ekran kartı her açılışta denenmemeli");
+            new GpuCheck(file).Opening(true); // uygulama tam burada dondu
+            Check(Go(false) is (false, 0, true), "uygulamayı donduran ekran kartı sonraki açılışta atlanmalı");
+            File.Delete(file);
+            var closing = new GpuCheck(file, 30, true);
+            var run = Task.Run(closing.Run);
+            Thread.Sleep(1500);
+            closing.Stop();
+            Check(run.Wait(4000) && !run.Result, "uygulama kapanınca deneme de bitmeli");
             var left = System.Diagnostics.Process.GetProcessesByName("KankoPCHardware").Length;
-            Check(left == 1, $"okuma süreci geride kalmamalı ({left})");
+            Check(left == 1, $"deneme süreci geride kalmamalı ({left})");
         }
-        finally { File.Delete(memory); }
+        finally { File.Delete(file); }
     }
 
     /// <summary>Bir programın çalışma klasörü olan yer taşınamaz; o program adıyla bulunmalı.</summary>
@@ -641,7 +643,7 @@ static class Program
             if (parsed.Rpm[0] != 1500 || parsed.Rpm[9] != 3600 || parsed.Pct[0] != 40) throw new Exception("Fan raporu yanlış çözüldü");
 
             TestLogic();
-            TestReader();
+            TestGpuCheck();
             using var hub = new SensorHub();
             hub.Read();
             hub.OpenGpu();
@@ -668,8 +670,10 @@ static class Log
     static readonly HashSet<string> Seen = [];
     public static List<string> Recent { get { lock (Seen) return [.. Seen]; } }
 
-    public static void Error(string where, Exception e) => Add($"{where}: {e.GetType().Name}: {e.Message}");
-    public static void Add(string line) { lock (Seen) if (Seen.Count < 200) Seen.Add(line); }
+    public static void Error(string where, Exception e)
+    {
+        lock (Seen) if (Seen.Count < 200) Seen.Add($"{where}: {e.GetType().Name}: {e.Message}");
+    }
 
     public static T Try<T>(string where, T fallback, Func<T> read)
     {

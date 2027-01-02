@@ -24,7 +24,10 @@ sealed class MainForm : Form
     readonly ExtraSensors _extra;
     readonly GameTracker _games;
     readonly NotifyIcon _tray = new() { Text = "Kanko Desktop" };
-    readonly SensorClient _sensors;
+    readonly GpuCheck _gpuCheck;
+    volatile bool _gpuReady;
+    volatile string _step = "";
+    volatile int _steps, _sensorRun;
     readonly EventWaitHandle _showSignal, _shownSignal;
     readonly AutoResetEvent _batteryNow = new(false);
     readonly string? _smoke;
@@ -57,11 +60,11 @@ sealed class MainForm : Form
         _smoke = smoke;
         (_showSignal, _shownSignal) = (showSignal, shownSignal);
         // Otomatik sınamada ekran kartı okuması bilerek takılır; pencere ve öteki her şey yine çalışmalı.
-        _sensors = smoke is null ? new(Path.Combine(Settings.DataFolder, "okuma.json")) : new(null, 4, "gpu");
-        _sensors.Changed += () => Post("reader", new { type = "reader", skipped = _sensors.Skipped });
+        _gpuCheck = smoke is null ? new(Path.Combine(Settings.DataFolder, "okuma.json")) : new(null, 4, true);
+        _gpuCheck.Changed += PostReader;
         _mayShow = !hidden;
         _extra = new(s => Post(s.Type, s), Settings.DataFolder);
-        _updater = new(s => Post(s.Type, s), () => { _extra.Stop(); _sensors.Stop(); }, _settings);
+        _updater = new(s => Post(s.Type, s), () => { _extra.Stop(); _gpuCheck.Stop(); }, _settings);
         _clips = new(_smoke is null ? Path.Combine(Settings.DataFolder, "pano") : smoke + ".pano", OnClips);
         _desk = new(_settings, PrintPdf, OnConvert);
         _send = new(_settings, Ui, OnSend, OnArrived);
@@ -146,7 +149,8 @@ sealed class MainForm : Form
         foreach (var d in _time.Waiting) Remind(d); // geçen sefer kapatılmamış olanlar
         _clock.Start();
         if (_smoke is null) _ = Task.Run(() => { ShellIcon.Refresh(); Folders.RemoveOldIfEmpty(); });
-        new Thread(SensorLoop) { IsBackground = true, Name = "Sensors" }.Start();
+        StartSensors();
+        _ = Task.Run(() => { _gpuReady = _gpuCheck.Run(); if (_gpuCheck.Skipped.Length > 0) PostReader(); });
         new Thread(BatteryLoop) { IsBackground = true, Name = "Batteries" }.Start();
         _ = Task.Run(() => { _devices = Startup.Run("donanım listesi", Inventory.Collect); Post("inventory", new { type = "inventory", devices = _devices }); });
         _ = Task.Run(UpdateLoop); // ağ ayarları yavaş okunursa pencere beklemesin
@@ -160,7 +164,20 @@ sealed class MainForm : Form
         using var alive = new ManualResetEventSlim();
         Ui(alive.Set);
         if (!alive.Wait(20_000)) Startup.Step("PENCERE YANIT VERMİYOR");
+        // Okuma çalışırken takılırsa takılan parça olmadan yeniden başlatılır. Uykuda geçen süre sayılmaz.
+        for (int still = 0, seen = -1; !_stop.Token.WaitHandle.WaitOne(5000);)
+        {
+            if (_step is not { Length: > 0 } part || _steps != seen) { (seen, still) = (_steps, 0); continue; }
+            if (++still != 6 || part is not ("gpu" or "disk")) continue;
+            _sensorRun++;
+            _gpuReady &= part != "gpu";
+            _gpuCheck.Hung(part);
+            StartSensors();
+        }
     }
+
+    void PostReader() => Post("reader", new { type = "reader", skipped = _gpuCheck.Skipped });
+    void StartSensors() { var run = _sensorRun; new Thread(() => SensorLoop(run)) { IsBackground = true, Name = "Sensors" }.Start(); }
 
     static string Version => Application.ProductVersion.Split('+')[0];
     void PostApp() => Post("app", new { type = "app", version = Version, first = _settings.FirstRun, seen = _settings.SeenVersion, language = _settings.Language });
@@ -196,7 +213,7 @@ sealed class MainForm : Form
         _tray.Visible = false;
         _tray.Dispose();
         _extra.Stop();
-        _sensors.Stop();
+        _gpuCheck.Stop();
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -648,14 +665,20 @@ sealed class MainForm : Form
         finally { controller.Close(); }
     }
 
-    void SensorLoop()
+    void SensorLoop(int run)
     {
-        for (var tick = 0; !_stop.IsCancellationRequested; tick++)
+        using var hub = new SensorHub(s => { if (run == _sensorRun) { _step = s; _steps++; } }, _gpuCheck.Skipped);
+        hub.Read(); // hız sayaçları ilk okumada boştur
+        var gpu = false;
+        for (var tick = 0; !_stop.Token.WaitHandle.WaitOne(1000); tick++)
         {
+            if (run != _sensorRun) return; // takılmıştı, yerine yenisi başladı
             try
             {
-                if (_sensors.Next(_stop.Token.WaitHandle) is not { } read) continue;
-                var sample = read with { Extra = _extra.Current };
+                var open = _gpuReady && !gpu;
+                if (open) { gpu = true; _gpuCheck.Opening(true); hub.OpenGpu(); }
+                var sample = hub.Read() with { Extra = _extra.Current };
+                if (open) _gpuCheck.Opening(false);
                 if (_smoke is not null) sample = sample with { Power = new(72, false, false, 200, 14.6) }; // deneme makinesinde pil yok, görünümü örnekle çekilir
                 var key = KeyValues.From(sample) with { Fps = ForegroundFps() };
                 if (_settings.Report)
@@ -847,7 +870,7 @@ sealed class MainForm : Form
     {
         async Task<string> Js(string script) => (await _web.CoreWebView2.ExecuteScriptAsync(script)).Trim('"');
         static bool Counting() => Microsoft.Diagnostics.Tracing.Session.TraceEventSession.GetActiveSessionNames().Contains("KankoFps");
-        static bool Helper() => System.Diagnostics.Process.GetProcessesByName("KankoPCHardware").Length > 2; // pencere ve donanım okuma süreci hep açık
+        static bool Helper() => System.Diagnostics.Process.GetProcessesByName("KankoPCHardware").Length > 1;
         var before = Counting() && _extra.Fps is not null && _extra.Current is not null && Helper();
         static List<IslandPage> Without(List<IslandPage> list) => [.. list.Select(p => p with { Items = [.. p.Items.Where(i => i != "fps")] })];
         (_settings.IslandSmall, _settings.Pages, _settings.MiniPages) = ([.. _settings.IslandSmall.Where(i => i != "fps")], Without(_settings.Pages), Without(_settings.MiniPages));
