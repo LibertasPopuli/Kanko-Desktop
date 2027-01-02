@@ -935,5 +935,7 @@ const EN = {
 "Chrome’da aç": "Open in Chrome",
 "Güncelleme için önce şunu kapat: {0}. Sonra yeniden dene.": "To update, first close: {0}. Then try again.",
 "Güncelleme kurulamadı, açık bir program engelliyor. Bilgisayarı yeniden başlatıp ilk iş yeniden dene.": "The update couldn't be installed because an open program is blocking it. Restart the computer and try again first thing.",
-"Dosya Gezgini": "File Explorer"
+"Dosya Gezgini": "File Explorer",
+"Ekran kartının sürücüsü yanıt vermedi, bu yüzden değerleri okunmuyor. Sürücüsü güncellenince yeniden denenir.": "The graphics card driver didn't respond, so its values aren't read. It will be tried again once the driver is updated.",
+"Kanko zaten açık ama yanıt vermiyor. Bilgisayarı yeniden başlatıp tekrar dene.": "Kanko is already open but not responding. Restart the computer and try again."
 };

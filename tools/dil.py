@@ -86,7 +86,7 @@ for f in glob.glob('**/*.cs', recursive=True):
     if f not in ('Dil.cs', 'Folders.cs', 'Settings.cs', 'Documents/Udf.cs') and not re.match('Battery/|Sensors/', f):
         for n, line in enumerate(s.split('\n'), 1):
             if 'Otomatik test' in line: break
-            if re.match(r'\s*//', line) or re.search(r'Log\.|new Target|Target\[\] All|new\("merge"|base\(|Smaller = new', line): continue
+            if re.match(r'\s*//', line) or re.search(r'Log\.|Startup\.|new Target|Target\[\] All|new\("merge"|base\(|Smaller = new', line): continue
             for m in re.finditer(r'(L\.(?:[TF]|Key)\()?(\$?)"((?:[^"\\]|\\.)*)"', line.split(' // ')[0]):
                 slot = iter(range(99)); t = re.sub(r'\{[^{}]*?(:[^{}"]*)?\}', lambda q: '{%d%s}' % (next(slot), q[1] or ''), m[3]) if m[2] else m[3]
                 if not m[1] and (TR.search(t) or t in EN and EN[t] != t): bad.append(f'{f}:{n}, sarılmamış: {t[:90]}')

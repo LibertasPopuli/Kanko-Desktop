@@ -21,6 +21,7 @@ static class Program
 
         // Yönetici izniyle açılan yardımcı süreç; arayüz ve güncelleme sistemiyle işi yoktur.
         if (args is ["--sensors", var pipe, var features]) return ExtraSensorsHelper.Run(pipe, features);
+        if (args is ["--read", var skip, var hang]) return SensorReader.Run(skip, hang);
         if (args is ["--firewall"]) return Transfer.Firewall.Run();
         if (args is ["--fps-test", var fpsFile]) return FpsTest(fpsFile);
 
@@ -32,17 +33,22 @@ static class Program
 
         using var single = new Mutex(true, "KankoPCHardware.SingleInstance", out var first);
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, "KankoPCHardware.Show");
+        using var shown = new EventWaitHandle(false, EventResetMode.AutoReset, "KankoPCHardware.Shown");
+        L.Lang = smoke is not null ? "tr" : Settings.Load().Language ?? L.Default;
         if (!first)
         {
             AllowSetForegroundWindow(-1);
+            shown.Reset();
             show.Set(); // zaten açık olan pencereyi öne getir
+            // Açık olan takıldıysa hiçbir şey olmuyormuş gibi görünmesin.
+            if (!shown.WaitOne(20_000)) MessageBox.Show(L.T("Kanko zaten açık ama yanıt vermiyor. Bilgisayarı yeniden başlatıp tekrar dene."), "Kanko Desktop", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return 0;
         }
+        Startup.Begin(smoke is not null ? smoke + ".acilis.txt" : Path.Combine(Settings.DataFolder, "acilis.txt"), Application.ProductVersion.Split('+')[0]);
         ApplicationConfiguration.Initialize();
-        L.Lang = smoke is not null ? "tr" : Settings.Load().Language ?? L.Default;
         // Tepsi kapalıyken gizli başlamak uygulamayı ulaşılmaz yapar.
         var hidden = smoke is not null || args.Contains("--tray") && Settings.Load().Tray;
-        Application.Run(new MainForm(hidden, smoke, show));
+        Application.Run(new MainForm(hidden, smoke, show, shown));
         return 0;
     }
 
@@ -175,6 +181,31 @@ static class Program
             Check((await http.GetAsync(new Uri(root, "a/../app.js"))).StatusCode != System.Net.HttpStatusCode.OK && (await http.GetAsync(new Uri(root, "f/yok"))).StatusCode == System.Net.HttpStatusCode.NotFound, "başka dosyaya ulaşılmamalı");
         }
         finally { Log.Try("Sınama klasörü", 0, () => { Directory.Delete(folder, true); return 0; }); }
+    }
+
+    /// <summary>Ekran kartı sürücüsü yanıt vermese de ölçümler gelmeli, takılan parça bulunup bir daha denenmemeli.</summary>
+    static void TestReader()
+    {
+        var memory = Path.Combine(Path.GetTempPath(), "kanko-okuma-" + Guid.NewGuid().ToString("N") + ".json");
+        using var never = new ManualResetEvent(false);
+        (bool Before, bool After) Run(string hang)
+        {
+            bool before = false, after = false;
+            using var client = new SensorClient(memory, 6, hang);
+            for (var i = 0; i < 40 && !after; i++)
+                if (client.Next(never) is { Cpu.Cores.Count: > 0, Mem.Total: > 0 }) { if (client.Skipped.Count == 0) before = true; else after = client.Skipped.Single() == hang; }
+            return (before, after);
+        }
+        try
+        {
+            Check(Run("gpu") is (true, true), "takılan ekran kartı atlanıp okuma sürmeli");
+            Check(Run("gpu") is (true, true), "bir kez yavaş kalan parça yeniden denenmeli");
+            Check(Run("gpu") is (false, true), "iki kez takılan parça baştan atlanmalı");
+            Thread.Sleep(500);
+            var left = System.Diagnostics.Process.GetProcessesByName("KankoPCHardware").Length;
+            Check(left == 1, $"okuma süreci geride kalmamalı ({left})");
+        }
+        finally { File.Delete(memory); }
     }
 
     /// <summary>Bir programın çalışma klasörü olan yer taşınamaz; o program adıyla bulunmalı.</summary>
@@ -605,8 +636,10 @@ static class Program
             if (parsed.Rpm[0] != 1500 || parsed.Rpm[9] != 3600 || parsed.Pct[0] != 40) throw new Exception("Fan raporu yanlış çözüldü");
 
             TestLogic();
+            TestReader();
             using var hub = new SensorHub();
             hub.Read();
+            hub.OpenGpu();
             Thread.Sleep(1200);
             var sample = hub.Read();
             var inventory = Inventory.Collect();
@@ -630,10 +663,8 @@ static class Log
     static readonly HashSet<string> Seen = [];
     public static List<string> Recent { get { lock (Seen) return [.. Seen]; } }
 
-    public static void Error(string where, Exception e)
-    {
-        lock (Seen) if (Seen.Count < 200) Seen.Add($"{where}: {e.GetType().Name}: {e.Message}");
-    }
+    public static void Error(string where, Exception e) => Add($"{where}: {e.GetType().Name}: {e.Message}");
+    public static void Add(string line) { lock (Seen) if (Seen.Count < 200) Seen.Add(line); }
 
     public static T Try<T>(string where, T fallback, Func<T> read)
     {

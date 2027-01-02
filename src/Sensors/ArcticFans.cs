@@ -17,7 +17,14 @@ sealed class ArcticFans : IDisposable
 
     public FanSample? Current => _current;
 
-    public ArcticFans() => new Thread(Loop) { IsBackground = true, Name = "ArcticFans" }.Start();
+    readonly Action<bool> _busy;
+
+    /// <param name="busy">Cihaz aranıp açılırken true, bitince false ile çağrılır.</param>
+    public ArcticFans(Action<bool> busy)
+    {
+        _busy = busy;
+        new Thread(Loop) { IsBackground = true, Name = "ArcticFans" }.Start();
+    }
 
     void Loop()
     {
@@ -32,8 +39,15 @@ sealed class ArcticFans : IDisposable
 
     void Listen()
     {
-        var device = DeviceList.Local.GetHidDevices(Vid, Pid).FirstOrDefault();
-        if (device is null || !device.TryOpen(out var stream)) return;
+        _busy(true);
+        HidDevice? device;
+        HidStream? stream = null;
+        try
+        {
+            device = DeviceList.Local.GetHidDevices(Vid, Pid).FirstOrDefault();
+            if (device is null || !device.TryOpen(out stream)) return;
+        }
+        finally { _busy(false); }
         using (stream)
         {
             stream.ReadTimeout = 4000;

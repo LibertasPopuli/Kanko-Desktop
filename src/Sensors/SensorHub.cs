@@ -18,17 +18,37 @@ record Sample(long Time, long UptimeMs, CpuSample Cpu, MemSample Mem, List<GpuSa
 /// </summary>
 sealed class SensorHub : IDisposable
 {
-    readonly PdhQuery? _pdh;
-    readonly nint _load, _perf, _freq, _read, _write, _idle;
-    readonly GpuReader _gpu = new();
-    readonly ArcticFans _fans = new();
+    PdhQuery? _pdh;
+    nint _load, _perf, _freq, _read, _write, _idle;
+    GpuReader? _gpu;
+    readonly ArcticFans? _fans;
     readonly Dictionary<string, (long Rx, long Tx, long At)> _net = [];
 
-    readonly Func<List<HwSample>?>? _extra;
+    readonly Action<string> _step;
+    readonly HashSet<string> _skip;
 
-    public SensorHub(Func<List<HwSample>?>? extra = null)
+    /// <param name="step">Her parçadan önce adıyla, sonra boş yazıyla çağrılır; takılma hangi parçadaysa oradan anlaşılır.</param>
+    /// <param name="fans">Fan kontrolcüsü aranırken true, bulununca ya da vazgeçilince false.</param>
+    /// <param name="skip">Okunmayacak parçalar (SensorClient.Parts).</param>
+    public SensorHub(Action<string>? step = null, Action<bool>? fans = null, HashSet<string>? skip = null)
     {
-        _extra = extra;
+        (_step, _skip) = (step ?? (_ => { }), skip ?? []);
+        if (!_skip.Contains("fan")) _fans = new(fans ?? (_ => { }));
+        At("pdh", 0, () => { OpenCounters(); return 0; });
+    }
+
+    T At<T>(string part, T skipped, Func<T> work)
+    {
+        if (_skip.Contains(part)) return skipped;
+        _step(part);
+        try { return work(); }
+        finally { _step(""); }
+    }
+
+    public void OpenGpu() => _gpu ??= At("gpu", null, () => new GpuReader());
+
+    void OpenCounters()
+    {
         try
         {
             _pdh = new PdhQuery();
@@ -44,16 +64,16 @@ sealed class SensorHub : IDisposable
 
     public Sample Read()
     {
-        _pdh?.Collect();
+        if (_pdh is not null) At("pdh", 0, () => { _pdh.Collect(); return 0; });
         return new Sample(
             DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), Environment.TickCount64,
             Log.Try("CPU", new CpuSample(0, 0, []), ReadCpu),
             Log.Try("Bellek", new MemSample(0, 0, 0, 0), ReadMemory),
-            _gpu.Read(),
+            _gpu is null ? [] : At("gpu", [], _gpu.Read),
             Log.Try("Disk", [], ReadDisks),
-            Log.Try("Birimler", [], ReadVolumes),
-            Log.Try("Ağ", [], ReadNetwork),
-            _fans.Current, _extra?.Invoke(), Log.Try("Bilgisayar pili", null, PcBattery.Read));
+            At("birimler", [], () => Log.Try("Birimler", [], ReadVolumes)),
+            At("ağ", [], () => Log.Try("Ağ", [], ReadNetwork)),
+            _fans?.Current, null, Log.Try("Bilgisayar pili", null, PcBattery.Read));
     }
 
     CpuSample ReadCpu()
@@ -89,7 +109,7 @@ sealed class SensorHub : IDisposable
         foreach (var id in read.Keys)
             if (int.TryParse(id.Split(' ')[0], out var index)) // "0 C: D:"
                 list.Add(new(index, read[id], write.GetValueOrDefault(id),
-                    Math.Clamp(100 - idle.GetValueOrDefault(id, 100), 0, 100), DiskTemperature.Read(index), id.Split(' ')[1..]));
+                    Math.Clamp(100 - idle.GetValueOrDefault(id, 100), 0, 100), At("disk", null, () => DiskTemperature.Read(index)), id.Split(' ')[1..]));
         return [.. list.OrderBy(d => d.Index)];
     }
 
@@ -121,8 +141,8 @@ sealed class SensorHub : IDisposable
 
     public void Dispose()
     {
-        _fans.Dispose();
-        _gpu.Dispose();
+        _fans?.Dispose();
+        _gpu?.Dispose();
         _pdh?.Dispose();
     }
 

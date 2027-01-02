@@ -24,7 +24,8 @@ sealed class MainForm : Form
     readonly ExtraSensors _extra;
     readonly GameTracker _games;
     readonly NotifyIcon _tray = new() { Text = "Kanko Desktop" };
-    readonly EventWaitHandle _showSignal;
+    readonly SensorClient _sensors;
+    readonly EventWaitHandle _showSignal, _shownSignal;
     readonly AutoResetEvent _batteryNow = new(false);
     readonly string? _smoke;
     // Arayüz sonradan açılırsa son durumları kaçırmasın diye tür başına son ileti saklanır.
@@ -51,13 +52,15 @@ sealed class MainForm : Form
     string _catalog = "";
     bool _begun, _mayShow, _pageReady, _quitting, _extraStarted;
 
-    public MainForm(bool hidden, string? smoke, EventWaitHandle showSignal)
+    public MainForm(bool hidden, string? smoke, EventWaitHandle showSignal, EventWaitHandle shownSignal)
     {
         _smoke = smoke;
-        _showSignal = showSignal;
+        (_showSignal, _shownSignal) = (showSignal, shownSignal);
+        _sensors = new(smoke is null ? Path.Combine(Settings.DataFolder, "okuma.json") : null);
+        _sensors.Changed += () => Post("reader", new { type = "reader", skipped = _sensors.Skipped });
         _mayShow = !hidden;
         _extra = new(s => Post(s.Type, s), Settings.DataFolder);
-        _updater = new(s => Post(s.Type, s), _extra.Stop, _settings);
+        _updater = new(s => Post(s.Type, s), () => { _extra.Stop(); _sensors.Stop(); }, _settings);
         _clips = new(_smoke is null ? Path.Combine(Settings.DataFolder, "pano") : smoke + ".pano", OnClips);
         _desk = new(_settings, PrintPdf, OnConvert);
         _send = new(_settings, Ui, OnSend, OnArrived);
@@ -128,6 +131,8 @@ sealed class MainForm : Form
     void Begin()
     {
         if (_smoke is not null) { _settings.FirstRun = false; _settings.Language = "tr"; _settings.SeenVersion = Version; _settings.Mini = _settings.Island = _settings.Report = true; _settings.IslandHideFullscreen = false; _settings.IslandSmall = ["cpuLoad", "mem", "fps"]; _settings.Clip = true; _settings.ClipPaused = false; _settings.Pages = [new("genel", L.T("Genel"), [.. new Settings().IslandBig, "pcBat", "pcBatTime", "fps", "cpuClock", "memGb", "free:C:", "netUp", "time", "date"]), new("pano", L.T("Pano"), [WidgetData.Clip])]; Folders.Root = Path.Combine(Path.GetDirectoryName(_smoke)!, "Kanko Desktop"); _settings.ConvertFolder = null; _settings.MiniPages = [new("mini", L.T("Genel"), [.. new Settings().MiniItems, "time", "date", "clip", "convert"])]; _ = SmokeAsync(_smoke); }
+        Startup.Step("hazırlık");
+        new Thread(WatchStart) { IsBackground = true, Name = "Start" }.Start();
         PostApp();
         ApplySettings();
         PostReports();
@@ -142,9 +147,18 @@ sealed class MainForm : Form
         if (_smoke is null) _ = Task.Run(() => { ShellIcon.Refresh(); Folders.RemoveOldIfEmpty(); });
         new Thread(SensorLoop) { IsBackground = true, Name = "Sensors" }.Start();
         new Thread(BatteryLoop) { IsBackground = true, Name = "Batteries" }.Start();
-        _ = Task.Run(() => { _devices = Inventory.Collect(); Post("inventory", new { type = "inventory", devices = _devices }); });
-        _ = UpdateLoop();
-        ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) => Ui(ShowMain), null, -1, false);
+        _ = Task.Run(() => { _devices = Startup.Run("donanım listesi", Inventory.Collect); Post("inventory", new { type = "inventory", devices = _devices }); });
+        _ = Task.Run(UpdateLoop); // ağ ayarları yavaş okunursa pencere beklemesin
+        ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) => Ui(() => { ShowMain(); _shownSignal.Set(); }), null, -1, false);
+        Startup.Step("hazırlık tamam");
+    }
+
+    /// <summary>Açılışta pencere yanıt vermezse bunu açılış kaydına yazar.</summary>
+    void WatchStart()
+    {
+        using var alive = new ManualResetEventSlim();
+        Ui(alive.Set);
+        if (!alive.Wait(20_000)) Startup.Step("PENCERE YANIT VERMİYOR");
     }
 
     static string Version => Application.ProductVersion.Split('+')[0];
@@ -181,6 +195,7 @@ sealed class MainForm : Form
         _tray.Visible = false;
         _tray.Dispose();
         _extra.Stop();
+        _sensors.Stop();
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -246,6 +261,7 @@ sealed class MainForm : Form
     {
         base.OnLoad(e);
         RestorePlace();
+        Startup.Step("arayüz…");
         try { await _web.EnsureCoreWebView2Async(await Browser()); }
         catch (Exception ex)
         {
@@ -273,6 +289,7 @@ sealed class MainForm : Form
         {
             case "ready":
                 _pageReady = true;
+                Startup.Step("arayüz tamam");
                 foreach (var json in _state.Values) _web.CoreWebView2.PostWebMessageAsJson(json);
                 // Yönetici izni penceresi bilgisayar açılırken değil, uygulama görününce sorulur.
                 if (_extraStarted) break;
@@ -632,13 +649,12 @@ sealed class MainForm : Form
 
     void SensorLoop()
     {
-        using var hub = new SensorHub(() => _extra.Current);
-        hub.Read(); // hız sayaçları ilk okumada boştur
-        for (var tick = 0; !_stop.Token.WaitHandle.WaitOne(1000); tick++)
+        for (var tick = 0; !_stop.IsCancellationRequested; tick++)
         {
             try
             {
-                var sample = hub.Read();
+                if (_sensors.Next(_stop.Token.WaitHandle) is not { } read) continue;
+                var sample = read with { Extra = _extra.Current };
                 if (_smoke is not null) sample = sample with { Power = new(72, false, false, 200, 14.6) }; // deneme makinesinde pil yok, görünümü örnekle çekilir
                 var key = KeyValues.From(sample) with { Fps = ForegroundFps() };
                 if (_settings.Report)
@@ -734,9 +750,11 @@ sealed class MainForm : Form
 
     async Task UpdateLoop()
     {
+        Startup.Step("güncelleme denetimi…");
         while (!_stop.IsCancellationRequested)
         {
             await _updater.CheckAsync();
+            Startup.Step("güncelleme denetimi tamam");
             try { await Task.Delay(TimeSpan.FromHours(4), _stop.Token); }
             catch (OperationCanceledException) { return; }
         }

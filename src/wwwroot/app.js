@@ -1,6 +1,6 @@
 'use strict';
 const host = window.chrome?.webview;
-const app = { notes: { items: [], max: 500 }, note: null, noteQuery: '', timers: { timers: [], reminders: [], waiting: [] }, timerName: '', remind: null, version: '', inventory: null, update: { state: 'checking' }, extras: { state: 'off' }, settings: { games: [] }, widgets: [], fps: { state: 'off' }, battery: [], reports: { items: [] }, clips: [], convert: { files: [], targets: [], results: [], mb: 5 }, send: { phones: [], pending: [], asking: false, jobs: [], results: [], code: [], nets: [] }, clipQuery: '', clipFound: null, tabs: { island: { at: 'small' }, mini: { at: '' } }, root: 'home', tile: null, help: new Set(), guide: 'home', settled: false, history: [], stats: new Map(), page: 'home', view: null, shape: '' };
+const app = { skipped: [], notes: { items: [], max: 500 }, note: null, noteQuery: '', timers: { timers: [], reminders: [], waiting: [] }, timerName: '', remind: null, version: '', inventory: null, update: { state: 'checking' }, extras: { state: 'off' }, settings: { games: [] }, widgets: [], fps: { state: 'off' }, battery: [], reports: { items: [] }, clips: [], convert: { files: [], targets: [], results: [], mb: 5 }, send: { phones: [], pending: [], asking: false, jobs: [], results: [], code: [], nets: [] }, clipQuery: '', clipFound: null, tabs: { island: { at: 'small' }, mini: { at: '' } }, root: 'home', tile: null, help: new Set(), guide: 'home', settled: false, history: [], stats: new Map(), page: 'home', view: null, shape: '' };
 const send = m => host?.postMessage(m);
 const A = 'var(--a)', B = 'var(--b)';
 const paths = {
@@ -241,7 +241,8 @@ const pages = {
     row('net', 'net', T('Ağ'));
     if (x0.power) row('power', 'battery', T('Pil'));
     if (app.battery.length) row('battery', 'battery', T('Cihaz pilleri'));
-    return { el: [sub, list, app.extras.state === 'on' || localStorage.getItem('hideExtras') ? null : extrasCard(true)],
+    return { el: [sub, list, app.extras.state === 'on' || localStorage.getItem('hideExtras') ? null : extrasCard(true),
+      app.skipped.includes('gpu') ? h('p', { class: 'note' }, T('Ekran kartının sürücüsü yanıt vermedi, bu yüzden değerleri okunmuyor. Sürücüsü güncellenince yeniden denenir.')) : null],
       set(x) {
         const g = gpuOf(x), heat = (v, a, b) => v >= b ? 2 : v >= a ? 1 : 0, m = x.mem.used / x.mem.total * 100;
         text(sub, T`Bilgisayar ${uptime(x.uptimeMs)} süredir açık.`);
@@ -729,7 +730,7 @@ function sheet(kids) {
 }
 // Sayfa yalnızca donanım yapısı değişince baştan kurulur; aksi halde değerler yerinde güncellenir.
 function shapeOf(x) {
-  const base = [app.page, !!app.inventory, x.cpu.cores.length, x.gpus.map(g => g.id), x.disks.map(d => d.index), x.volumes.map(v => v.letter), x.net.map(n => n.id), !!x.fans, !!x.extra, !!x.power, app.extras];
+  const base = [app.page, !!app.inventory, x.cpu.cores.length, x.gpus.map(g => g.id), x.disks.map(d => d.index), x.volumes.map(v => v.letter), x.net.map(n => n.id), !!x.fans, !!x.extra, !!x.power, app.extras, app.skipped];
   if (appOf(app.page) === 'hw') base.push(app.battery, present('gpu'));
   if (app.page === 'apps') base.push(app.settings.clip, app.settings.report, app.settings.mini, app.settings.island, app.settings.tileOrder);
   if (app.page === 'notes') base.push(app.note?.id, !app.note && app.notes.items.length > 0);
@@ -765,7 +766,8 @@ function receive(m) {
     app.history.push(m.data); if (app.history.length > 180) app.history.shift();
     track(flatten(m.data));
     if (!document.hidden) draw();
-  } else if (m.type === 'inventory') { app.inventory = m.devices; draw(); }
+  } else if (m.type === 'reader') { app.skipped = m.skipped; draw(); }
+  else if (m.type === 'inventory') { app.inventory = m.devices; draw(); }
   else if (m.type === 'app') { app.version = m.version; app.seen = m.seen; app.first = m.first; app.language = m.language; if (!app.settled) { app.settled = true; const back = sessionStorage.getItem('back'); sessionStorage.removeItem('back'); if (back) open(back); welcome(); } }
   else if (m.type === 'settings') { app.settings = m; setLook(m); moveFanNames(); draw(); }
   else if (m.type === 'widgets') { app.widgets = m.items; draw(); }
