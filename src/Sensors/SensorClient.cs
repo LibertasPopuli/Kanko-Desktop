@@ -91,12 +91,13 @@ sealed class SensorClient(string? memory, int limit = 30, string? hang = null) :
                 lock (_lock)
                 {
                     if (_process != p) return;
+                    // Fan arayışı ayrı iş parçacığında sürer; onun satırı okumanın ilerlediğini göstermez.
+                    if (line.StartsWith('+')) { _background = line[1..]; continue; }
                     _lines++;
                     var now = Environment.TickCount64;
                     if (now - _at > 1500 && _slow.Count < 20) _slow.Add($"{(_samples == 0 && _step == "" ? "açılış" : _step)}:{now - _at}");
                     _at = now;
                     if (line.StartsWith('#')) _step = line[1..];
-                    else if (line.StartsWith('+')) _background = line[1..];
                     else if (line.StartsWith('!')) Log.Add(line[1..]);
                     else if (line.StartsWith('{') && JsonSerializer.Deserialize<Sample>(line, Program.Json) is { } s)
                     {
