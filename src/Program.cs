@@ -201,7 +201,9 @@ static class Program
         }
         try
         {
-            Check(Run("gpu") is (true, true), "takılan ekran kartı atlanıp okuma sürmeli" + told);
+            var ok = Run("gpu");
+            File.AppendAllText(Path.Combine(Path.GetTempPath(), "kanko-okuma.txt"), told + "\n");
+            Check(ok is (true, true), "takılan ekran kartı atlanıp okuma sürmeli" + told);
             Check(Run("gpu") is (true, true), "bir kez yavaş kalan parça yeniden denenmeli" + told);
             Check(Run("gpu") is (false, true), "iki kez takılan parça baştan atlanmalı" + told);
             Thread.Sleep(500);

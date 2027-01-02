@@ -28,10 +28,12 @@ sealed class SensorClient(string? memory, int limit = 30, string? hang = null) :
     int _idle, _pause, _fails;
     long _lines, _seen;
     int _samples;
+    readonly List<string> _slow = []; // bir saniyeden uzun süren adımlar; yalnızca sınama okur
+    long _at;
     bool _ended;
 
     /// <summary>Sınama başarısız olursa nerede kaldığı görülsün.</summary>
-    public string Describe() { lock (_lock) return $"adım={_step} arka={_background} satır={_lines} ölçüm={_samples} atlanan={string.Join(',', _skip)} takılan={string.Join(',', _stuck)}"; }
+    public string Describe() { lock (_lock) return $"adım={_step} arka={_background} satır={_lines} ölçüm={_samples} atlanan={string.Join(',', _skip)} takılan={string.Join(',', _stuck)} yavaş={string.Join(',', _slow)}"; }
 
     public IReadOnlyCollection<string> Skipped { get { lock (_lock) return [.. _skip]; } }
     /// <summary>Bir parça atlanmaya başlandı.</summary>
@@ -52,8 +54,8 @@ sealed class SensorClient(string? memory, int limit = 30, string? hang = null) :
         if (_process is { } p && !_ended)
         {
             if (Log.Try("Okuma süreci", true, () => p.HasExited)) Restart(null);
-            // Windows sayaçları bilgisayar yeni açıldığında takılmadan da uzun sürebilir.
-            else if (_idle >= (_step == "pdh" ? limit * 4 : limit)) Restart(_step.Length > 0 ? _step : _background);
+            // Sürecin açılması ve Windows sayaçları, bilgisayar yeni açıldığında takılmadan da uzun sürebilir.
+            else if (_idle >= (_step is "gpu" or "disk" || _step == "" && _background == "fan" ? limit : limit * 4)) Restart(_step.Length > 0 ? _step : _background);
         }
         return null;
     }
@@ -74,7 +76,7 @@ sealed class SensorClient(string? memory, int limit = 30, string? hang = null) :
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8,
             };
             var p = Process.Start(info)!;
-            lock (_lock) (_process, _step, _background, _idle, _samples) = (p, "", "", 0, 0);
+            lock (_lock) (_process, _step, _background, _idle, _samples, _at) = (p, "", "", 0, 0, Environment.TickCount64);
             if (_ended) { Close(); return; } // bu arada uygulama kapandı
             new Thread(() => Listen(p)) { IsBackground = true, Name = "Okuma" }.Start();
         }
@@ -90,6 +92,9 @@ sealed class SensorClient(string? memory, int limit = 30, string? hang = null) :
                 {
                     if (_process != p) return;
                     _lines++;
+                    var now = Environment.TickCount64;
+                    if (now - _at > 1500 && _slow.Count < 20) _slow.Add($"{(_samples == 0 && _step == "" ? "açılış" : _step)}:{now - _at}");
+                    _at = now;
                     if (line.StartsWith('#')) _step = line[1..];
                     else if (line.StartsWith('+')) _background = line[1..];
                     else if (line.StartsWith('!')) Log.Add(line[1..]);
@@ -121,6 +126,7 @@ sealed class SensorClient(string? memory, int limit = 30, string? hang = null) :
     void Restart(string? part)
     {
         var closed = Close();
+        lock (_lock) _slow.Add($"yeniden({part ?? "kapandı"},{closed})");
         Startup.Step($"donanım okuma {(part is null ? "kapandı" : $"takıldı: {(part == "" ? "?" : part)}")}{(closed ? "" : ", süreç kapatılamadı")}");
         if (part is not null && Parts.Contains(part))
         {
